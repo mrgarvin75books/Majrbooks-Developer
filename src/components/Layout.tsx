@@ -1149,8 +1149,8 @@ const Layout = ({ children }: LayoutProps) => {
           </div>
         </header>
 
-        {/* Trial Banner — staff/clients don't own billing, so they never see trial/upgrade UI */}
-        {!isAdmin && !isStaff && !isClient && isTrial && trialDaysRemaining !== null && (
+        {/* Trial Banner — staff don't own billing, so they never see trial/upgrade UI. Clients have their own free trial. */}
+        {!isAdmin && !isStaff && isTrial && trialDaysRemaining !== null && (
           <div className="bg-gradient-to-r from-primary/10 to-primary/5 border-b border-primary/20 px-6 py-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -1187,7 +1187,7 @@ const Layout = ({ children }: LayoutProps) => {
         <main className="flex-1 p-6 bg-background">{children}</main>
       </div>
 
-      {isTrial && !isAdmin && !isClient && !isStaff && trialDaysRemaining !== null && trialDaysRemaining <= 3 && (
+      {isTrial && !isAdmin && !isStaff && trialDaysRemaining !== null && trialDaysRemaining <= 3 && (
         <TrialExpiryModal
           daysRemaining={trialDaysRemaining}
           isTrialExpired={trialDaysRemaining <= 0}

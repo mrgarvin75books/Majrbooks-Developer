@@ -178,7 +178,7 @@ const AcceptClientInvite = () => {
 
       toast({
         title: "Account created successfully!",
-        description: `Redirecting to select your plan...`,
+        description: "Your 14-day free trial has started.",
       });
 
       // Sign in the user immediately after signup
@@ -333,6 +333,9 @@ const AcceptClientInvite = () => {
             <CardDescription>
               Join <span className="font-semibold text-primary">{invitationData?.inviter_business_name || 'MAJR Books'}</span> and access your client portal
             </CardDescription>
+            <p className="text-sm font-medium text-primary">
+              Includes a 14-day free trial. No credit card required.
+            </p>
             
             {/* Company badge - locked */}
             <div className="bg-primary/10 border border-primary/20 rounded-lg p-3 mt-2">
