@@ -1,4 +1,4 @@
--- pgTAP tests for supabase/migrations/20261125100000_email_notifications.sql
+-- pgTAP tests for supabase/migrations/20261125100001_email_notifications.sql
 --
 -- Run against a LOCAL or STAGING database (never production):
 --   npm run test:db        (or: supabase test db)

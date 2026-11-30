@@ -35,7 +35,7 @@ supabase/functions/
   complete-password-reset/  public; validates/consumes the token, sets the password
   send-password-changed/    signed-in; confirmation after an in-app password change
   email-admin/              platform admins; templates, previews, logs, resend, test send
-supabase/migrations/20261125100000_email_notifications.sql
+supabase/migrations/20261125100001_email_notifications.sql
 supabase/tests/email_notifications_test.sql      (pgTAP; npm run test:db)
 src/pages/ResetPassword.tsx                      /reset-password
 src/components/admin/AdminEmailNotifications.tsx Admin → Emails tab
