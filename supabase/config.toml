@@ -57,3 +57,17 @@ verify_jwt = false
 
 [functions.inbound-email]
 verify_jwt = false
+
+# Transactional email (Resend). The two password-reset endpoints are public by
+# design (the user is signed out); they validate and rate-limit on their own.
+[functions.request-password-reset]
+verify_jwt = false
+
+[functions.complete-password-reset]
+verify_jwt = false
+
+[functions.send-password-changed]
+verify_jwt = true
+
+[functions.email-admin]
+verify_jwt = true
