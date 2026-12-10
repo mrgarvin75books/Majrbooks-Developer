@@ -1,0 +1,110 @@
+# MAJR Books × MAJR Pro: reply and integration contract
+
+For the MAJR Pro team, in answer to *"MAJR Books · Integration Request (draft for review)"*.
+Status 2026-12-10: database live in production; SSO built and tested on a branch, **not yet deployed**; document endpoints designed, not built.
+
+**Short answer: yes, the approach is accepted.** Your four pieces are what we built, with the table and the `external_ref` column + index exactly as you proposed. Five details differ from your draft (§2). Each is small, but your side needs to know about them.
+
+---
+
+## 1. Your questions
+
+**1. Is this approach acceptable?** Yes. We followed your design and our existing conventions (edge functions with the service role, `_shared/security.ts`, migrations in the repo).
+
+**2. Which account should each firm map to?** `partner_links.books_user_id` is the firm **owner's** account, as you suggested. But staff are **not** all signed in as the owner. Each person is signed in as **their own** MAJR Books user: the owner, or a team member the owner has invited in MAJR Books. They're matched by the email in your token. This keeps per-person audit trails and keeps owner-only pages (Team, Billing) away from staff. Staff without a MAJR Books user get a clear "ask your firm owner to invite you" screen. No accounts are ever created.
+
+**3. How do changes reach majrbooks.com?** **Vercel**, not Lovable. `majrbooks.com` and `www.majrbooks.com` answer with `server: Vercel` / `x-vercel-id`, and the live bundle was rebuilt two minutes after the last push to `main`. Lovable was the origin of the project but doesn't serve it. Edge functions are deployed separately with the Supabase CLI.
+
+**4. Framing.** No objection; we'd like to make it deliberate too. Once you send us your production (and staging) origins, MAJR Books will send `Content-Security-Policy: frame-ancestors 'self' <your origins>`. After that only MAJR Pro can frame it. **Until we have your origins we won't add the header**, because a header without them would break the embed you have today.
+
+**5. Staging.** There is no staging environment. At the MAJR Books owner's request, the database migration was applied to production (project `wtroounrwpbanemprwwp`) on 2026-12-10, after read-only checks and a self-cancelling test. It is inert: nothing happens for any firm until a row is added to `partner_links`. We'll pilot with one firm.
+
+**Safari / localStorage (your early-test item).** We tested it. With storage blocked in a third-party frame, the **current live code shows a blank page**, not just a lost session. The new code keeps the session in memory when storage is blocked, and the embedded app works for as long as the frame is open, which is enough because each open signs in fresh. If you still want the new-tab fallback, it must carry a **new** token, not the same one: tokens are single-use. See the postMessage protocol in §3.
+
+---
+
+## 2. Differences from your draft
+
+| # | Your draft | What we built | What you need to do |
+|---|---|---|---|
+| 1 | Token in the query: `/sso?t=` | Both work; **`/sso#t=` is preferred** (a fragment is never sent to servers or kept in access logs) | Use `#t=` if you can |
+| 2 | Look up "the account this firm maps to" | Sign in as the staff member's own MAJR Books user | Put the staff member's **email** in the token's `sub` claim (required for SSO) |
+| 3 | Client match creates a client if none matches | Exact `external_ref` match → that client. Otherwise **candidates are returned for your staff to confirm**, and a client is created only when you ask | Handle a `needs_confirmation` answer (§4.1) |
+| 4 | Upload link → upload | Upload link → upload → **confirm** | Call `partner-upload-complete` after the upload; send an `idempotency_key` so retries never create a second file (§4.2–4.3) |
+| 5 | New-tab fallback "carrying the same token" | Tokens are single-use, so a new tab needs a **new** token | Answer our `majr-books:open-new-tab` message by minting a new token (§3) |
+
+Files you send land in a fixed **`From MAJR Pro`** folder inside the client's documents.
+
+---
+
+## 3. Single sign-on (built)
+
+### Token
+A compact JWT, **minted only on your server**, signed **HS256** with the shared secret. Reference code: `scripts/partner-sign-token.mjs` (Node, ~40 lines).
+
+| Field | Value |
+|---|---|
+| header | `{"alg":"HS256","typ":"JWT","kid":"current"}`. `kid: "previous"` is accepted only while we rotate the secret |
+| `iss` | `"majr-pro"` |
+| `aud` | `"majr-books-sso"` for sign-in, `"majr-books-api"` for the document endpoints. Each is accepted only where it belongs |
+| `firm` | Your firm id, `[A-Za-z0-9_-]{1,64}`, must match a `partner_links` row |
+| `sub` | **SSO only:** the staff member's email (case-insensitive) |
+| `iat`, `exp` | Seconds. `exp − iat` ≤ **120** (we suggest 60). 30 s clock skew tolerated |
+| `jti` | Random, unique per token, `[A-Za-z0-9_-]{16,128}`. **Every token works once** |
+
+### Opening MAJR Books
+```
+iframe src = https://majrbooks.com/sso#t=<token>     (preferred; ?t= also works)
+```
+The page removes the token from the address bar immediately, signs in, and goes to `/dashboard`.
+
+### Optional postMessage protocol (all messages origin-checked both ways)
+| Direction | Message | Meaning |
+|---|---|---|
+| Books → Pro | `{type: "majr-books:sso-ready"}` | `/sso` opened **without** a token and is waiting up to 15 s for one |
+| Pro → Books | `{type: "majr-pro:sso-token", token}` | Here is the token (alternative to `#t=`) |
+| Books → Pro | `{type: "majr-books:signed-in"}` | Sign-in succeeded |
+| Books → Pro | `{type: "majr-books:open-new-tab"}` | User pressed "Open in a new tab": mint a **new** token and `window.open("https://majrbooks.com/sso#t=" + token)` |
+
+### Errors the user can see (and the codes behind them)
+`expired_token`, `token_already_used` → "close and reopen Bookkeeping" · `integration_disabled` → firm switched off · `not_authorized` → no MAJR Books user with that email in the firm · `invalid_token`, `integration_not_configured`. Every error screen also offers normal email sign-in.
+
+### Switching a firm off
+Setting `partner_links.is_active = false` stops new sign-ins and transfers immediately **and signs that firm's MAJR Books users out** of their sessions.
+
+---
+
+## 4. Document endpoints (designed; not built yet; may still change in detail)
+
+Server-to-server only. `POST https://wtroounrwpbanemprwwp.supabase.co/functions/v1/<name>` with `Authorization: Bearer <token with aud "majr-books-api", no sub needed>`. Every call needs a **fresh** token.
+
+### 4.1 `partner-client-match` (once per client)
+Request: `{ "external_ref": "<your client id>", "client_name": "...", "email"?: "...", "business_name"?: "...", "link_to_client_id"?: "<uuid>", "create_if_missing"?: false }`
+
+| Answer | When | Your next step |
+|---|---|---|
+| `{status:"matched", client_id}` | A client of this firm already has this `external_ref` (or you linked one with `link_to_client_id`) | Store `client_id` |
+| `{status:"needs_confirmation", candidates:[{client_id, client_name, email}]}` | No match; possible existing clients found by exact email or name | Show "Link to existing / Create new". Call again with `link_to_client_id` or `create_if_missing: true` |
+| `{status:"created", client_id}` | You sent `create_if_missing: true` | Store `client_id` |
+
+Existing client details are never overwritten. Concurrent calls can never create two clients for one `external_ref`.
+
+### 4.2 `partner-upload-link`
+Request: `{ "client_id", "external_ref"?, "idempotency_key": "<your document id + version>", "file_name", "content_type", "size_bytes", "sha256"? }`
+Answer: `{ transfer_id, status: "uploading", upload_url, token, path }`. **PUT** the bytes to `upload_url`. The file never passes through our function.
+Accepted: PDF, JPEG, PNG, GIF, WebP, HEIC/HEIF, TIFF, CSV, TXT, XLS/XLSX, DOC/DOCX, up to **50 MB**, and the extension must match the type. Retrying with the same `idempotency_key` returns the same destination; if the document already arrived it returns `{status:"transferred"}` and no new URL. Note: Supabase signed upload URLs are valid for up to 2 hours (a fixed Supabase limit). Each one can write only its own new file and can't overwrite anything.
+
+### 4.3 `partner-upload-complete`
+Request: `{ "transfer_id" }` after the upload, or `{ "transfer_id", "result": "failed", "error": "..." }`.
+We check that the file is really there at the declared size, then answer `{transfer_id, status:"transferred"}` (or `"failed"` with a reason). Safe to call repeatedly, so you can also use it to poll.
+
+Statuses map 1:1 to your UI: `pending` → **Pending**, `uploading` → **Uploading**, `transferred` → **Successfully Transferred**, `failed` → **Failed** (retry with the same `idempotency_key`).
+
+---
+
+## 5. What we need from you
+
+1. **Production and staging origins** of MAJR Pro (for the frame policy and postMessage checks).
+2. The **firm ids** you'll use and, for the pilot firm, which MAJR Books owner account it maps to.
+3. The **shared secret**, exchanged through a password manager or another one-time secure channel. Never by email, chat or ticket. We store it only as a Supabase function secret; you store it only in your server environment.
+4. Your offered **shared test set / local mock** is welcome. `scripts/partner-sign-token.mjs` shows exactly how we verify tokens, if you want to check your minting against it.

@@ -16,6 +16,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { Switch } from "@/components/ui/switch";
+import { safeStorage } from "@/lib/safeStorage";
 
 interface TrialExpiryModalProps {
   daysRemaining: number | null;
@@ -36,7 +37,7 @@ const TrialExpiryModal = ({ daysRemaining, isTrialExpired, userEmail }: TrialExp
   useEffect(() => {
     // Check if user has dismissed the modal recently
     const storageKey = `trial_modal_dismissed_${user?.id}`;
-    const dismissed = localStorage.getItem(storageKey);
+    const dismissed = safeStorage.getItem(storageKey);
     
     if (dismissed) {
       const dismissedDate = new Date(dismissed);
@@ -62,7 +63,7 @@ const TrialExpiryModal = ({ daysRemaining, isTrialExpired, userEmail }: TrialExp
 
   const handleDismiss = () => {
     const storageKey = `trial_modal_dismissed_${user?.id}`;
-    localStorage.setItem(storageKey, new Date().toISOString());
+    safeStorage.setItem(storageKey, new Date().toISOString());
     setOpen(false);
   };
 

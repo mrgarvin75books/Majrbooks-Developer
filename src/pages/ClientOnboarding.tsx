@@ -1,3 +1,4 @@
+import { safeStorage } from "@/lib/safeStorage";
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -137,7 +138,7 @@ const ClientOnboarding = () => {
   useEffect(() => {
     if (user) {
       const key = `majrbooks_onboarding_done_${user.id}`;
-      if (localStorage.getItem(key)) {
+      if (safeStorage.getItem(key)) {
         navigate("/client-portal", { replace: true });
       }
     }
@@ -183,9 +184,9 @@ const ClientOnboarding = () => {
           .eq("id", user.id);
 
         // Mark onboarding done
-        localStorage.setItem(`majrbooks_onboarding_done_${user.id}`, "true");
+        safeStorage.setItem(`majrbooks_onboarding_done_${user.id}`, "true");
         // Also store the extra onboarding answers for the bookkeeper to see
-        localStorage.setItem(
+        safeStorage.setItem(
           `majrbooks_onboarding_data_${user.id}`,
           JSON.stringify({ businessType, industry, state, bookkeepingStatus, primaryGoals })
         );
@@ -196,7 +197,7 @@ const ClientOnboarding = () => {
       console.error("Onboarding save error:", err);
       // Still proceed even if save fails
       if (user) {
-        localStorage.setItem(`majrbooks_onboarding_done_${user.id}`, "true");
+        safeStorage.setItem(`majrbooks_onboarding_done_${user.id}`, "true");
       }
       navigate("/client-portal", { replace: true });
     } finally {
@@ -206,7 +207,7 @@ const ClientOnboarding = () => {
 
   const skipOnboarding = () => {
     if (user) {
-      localStorage.setItem(`majrbooks_onboarding_done_${user.id}`, "true");
+      safeStorage.setItem(`majrbooks_onboarding_done_${user.id}`, "true");
     }
     navigate("/client-portal", { replace: true });
   };

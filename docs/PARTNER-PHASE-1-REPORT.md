@@ -1,6 +1,6 @@
 # MAJR Pro integration, Phase 1 report: database + shared security modules
 
-Branch: `claude/great-fermi-uvjgah` · 2026-12-10 · Committed to this branch. **Not applied to any live database, nothing deployed.**
+Branch: `claude/great-fermi-uvjgah` · 2026-12-10 · **Migration applied to production (`wtroounrwpbanemprwwp`) on 2026-12-10 by the owner via the SQL Editor**, after read-only pre-checks (all dependencies present, `postgres` may delete `auth.sessions`). The sign-out trigger was then verified on production with a self-cancelling test (`BEGIN … ROLLBACK`): 0 sessions left. The project is on the Free plan (no automatic backups); a snapshot of `clients` was suggested in `private_backup`. The migration was not recorded in Supabase's migration history; re-running it with `supabase db push` later is harmless (it is idempotent).
 
 Plan and decisions: `docs/PARTNER-INTEGRATION-PLAN.md`.
 
