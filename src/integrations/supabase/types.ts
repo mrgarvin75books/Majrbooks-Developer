@@ -658,6 +658,45 @@ export type Database = {
           },
         ]
       }
+      client_monthly_close: {
+        Row: {
+          checklist: Json
+          client_id: string
+          closed_at: string | null
+          created_at: string
+          id: string
+          period_month: string
+          reconciled_at: string | null
+          updated_at: string
+          updated_by: string | null
+          user_id: string
+        }
+        Insert: {
+          checklist?: Json
+          client_id: string
+          closed_at?: string | null
+          created_at?: string
+          id?: string
+          period_month: string
+          reconciled_at?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          user_id?: string
+        }
+        Update: {
+          checklist?: Json
+          client_id?: string
+          closed_at?: string | null
+          created_at?: string
+          id?: string
+          period_month?: string
+          reconciled_at?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       client_statement_imports: {
         Row: {
           client_id: string
