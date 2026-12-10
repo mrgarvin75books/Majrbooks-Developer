@@ -9,11 +9,10 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Check, Zap, Crown, XCircle, CreditCard, Sparkles } from "lucide-react";
-import { SUBSCRIPTION_TIERS, SubscriptionTier } from "@/lib/subscriptionTiers";
-import { supabase } from "@/integrations/supabase/client";
+import { PAID_TIERS, PaidTier, SUBSCRIPTION_TIERS } from "@/lib/subscriptionTiers";
 import { useAuth } from "@/contexts/AuthContext";
+import { usePlanCheckout } from "@/hooks/usePlanCheckout";
 import { format } from "date-fns";
-import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
@@ -24,55 +23,20 @@ interface UpgradeModalProps {
 }
 
 const UpgradeModal = ({ open, onOpenChange }: UpgradeModalProps) => {
-  const { subscribed, subscriptionTier, subscriptionEnd, openCustomerPortal, isTrial, isStripeTrial } = useAuth();
-  const [checkoutLoading, setCheckoutLoading] = useState<string | null>(null);
-  const [portalLoading, setPortalLoading] = useState(false);
+  const { subscribed, subscriptionTier, subscriptionEnd, isTrial, isCanceled, canCancel, billingCycle } = useAuth();
+  const { choosePlan, cancel, checkoutLoading, cancelLoading } = usePlanCheckout();
   const [isYearly, setIsYearly] = useState(false);
 
-  const isPlaceholderId = (id: string | null): boolean =>
-    !id || (id.startsWith("price_") && id.length < 20);
-
-  const handleUpgrade = async (tier: SubscriptionTier) => {
-    if (tier === 'trial') return;
-
-    const tierConfig = SUBSCRIPTION_TIERS[tier];
-    const priceId = isYearly ? tierConfig.yearly_price_id : tierConfig.price_id;
-
-    if (isPlaceholderId(priceId)) {
-      toast.error('This plan option is not yet available for online checkout. Please contact support@prm3tax.com.');
-      return;
-    }
-
-    setCheckoutLoading(tier);
-    try {
-      const { data, error } = await supabase.functions.invoke('create-checkout', {
-        body: { priceId, withTrial: false }
-      });
-
-      if (error) throw error;
-
-      if (data?.url) {
-        window.open(data.url, '_blank');
-        onOpenChange(false);
-      }
-    } catch (error) {
-      console.error('Checkout error:', error);
-      toast.error('Failed to start checkout. Please try again.');
-    } finally {
-      setCheckoutLoading(null);
-    }
+  const handleUpgrade = async (tier: PaidTier) => {
+    if (await choosePlan(tier, isYearly ? "yearly" : "monthly")) onOpenChange(false);
   };
 
-  const handleManageSubscription = async () => {
-    setPortalLoading(true);
-    try {
-      await openCustomerPortal();
-      onOpenChange(false);
-    } catch (error) {
-      toast.error('Failed to open subscription management. Please try again.');
-    } finally {
-      setPortalLoading(false);
-    }
+  const handleRenew = async (tier: PaidTier) => {
+    if (await choosePlan(tier, billingCycle ?? (isYearly ? "yearly" : "monthly"))) onOpenChange(false);
+  };
+
+  const handleCancel = async () => {
+    if (await cancel()) onOpenChange(false);
   };
 
   const currentPlanName = subscriptionTier && subscriptionTier !== 'trial' 
@@ -83,7 +47,7 @@ const UpgradeModal = ({ open, onOpenChange }: UpgradeModalProps) => {
     ? format(new Date(subscriptionEnd), "MMMM d, yyyy")
     : null;
 
-  const planOrder: SubscriptionTier[] = ['starter', 'pro', 'enterprise'];
+  const planOrder = PAID_TIERS;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -98,7 +62,7 @@ const UpgradeModal = ({ open, onOpenChange }: UpgradeModalProps) => {
             Upgrade Your Plan 👑
           </DialogTitle>
           <DialogDescription className="text-center text-base">
-            Choose the plan and billing option that works best for you. Your card will be charged after the trial period ends.
+            Choose the plan and billing option that works best for you. You'll pay securely through CPACharge.
           </DialogDescription>
         </DialogHeader>
 
@@ -117,11 +81,6 @@ const UpgradeModal = ({ open, onOpenChange }: UpgradeModalProps) => {
               Yearly <span className="text-green-600 font-semibold">(Save 2 months!)</span>
             </span>
           </div>
-          {isYearly && (
-            <p className="text-center text-xs text-amber-600">
-              Yearly billing is coming soon. Monthly pricing will be used at checkout.
-            </p>
-          )}
 
           {/* Current subscription info for paid users */}
           {subscribed && !isTrial && currentPlanName && (
@@ -135,55 +94,20 @@ const UpgradeModal = ({ open, onOpenChange }: UpgradeModalProps) => {
                     </p>
                     {formattedEndDate && (
                       <p className="text-sm text-green-700 dark:text-green-300 mt-1">
-                        Next billing date: {formattedEndDate}
+                        {isCanceled ? "Access ends" : "Paid through"}: {formattedEndDate}
                       </p>
                     )}
                     <Button 
                       variant="outline" 
                       size="sm" 
                       className="mt-3 gap-2 text-green-700 border-green-300 hover:bg-green-100 dark:text-green-300 dark:border-green-700 dark:hover:bg-green-900/40"
-                      onClick={handleManageSubscription}
-                      disabled={portalLoading}
+                      onClick={() => handleRenew(subscriptionTier as PaidTier)}
+                      disabled={checkoutLoading !== null}
                     >
-                      {portalLoading ? (
+                      {checkoutLoading ? (
                         <Zap className="h-4 w-4 animate-pulse" />
                       ) : (
-                        "Manage Subscription"
-                      )}
-                    </Button>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          )}
-
-          {/* Stripe Trial info */}
-          {isStripeTrial && (
-            <Card className="bg-blue-50 border-blue-200 dark:bg-blue-900/20 dark:border-blue-800">
-              <CardContent className="pt-4">
-                <div className="flex items-start gap-3">
-                  <CreditCard className="h-5 w-5 text-blue-600 flex-shrink-0 mt-0.5" />
-                  <div className="flex-1">
-                    <p className="font-medium text-sm text-blue-900 dark:text-blue-100">
-                      {currentPlanName} Trial{formattedEndDate && ` - Ends ${formattedEndDate}`}
-                    </p>
-                    <p className="text-sm text-blue-700 dark:text-blue-300 mt-1">
-                      You won't be charged until your trial ends. Cancel anytime before then.
-                    </p>
-                    <Button 
-                      variant="outline" 
-                      size="sm" 
-                      className="mt-3 gap-2 text-blue-700 border-blue-300 hover:bg-blue-100 dark:text-blue-300 dark:border-blue-700 dark:hover:bg-blue-900/40"
-                      onClick={handleManageSubscription}
-                      disabled={portalLoading}
-                    >
-                      {portalLoading ? (
-                        <Zap className="h-4 w-4 animate-pulse" />
-                      ) : (
-                        <>
-                          <XCircle className="h-4 w-4" />
-                          Cancel Trial
-                        </>
+                        "Pay for next period"
                       )}
                     </Button>
                   </div>
@@ -257,13 +181,13 @@ const UpgradeModal = ({ open, onOpenChange }: UpgradeModalProps) => {
                           ? "bg-primary hover:bg-primary/90" 
                           : "bg-secondary text-secondary-foreground hover:bg-secondary/80"
                       )}
-                      onClick={() => isCurrentPlan ? handleManageSubscription() : handleUpgrade(tier)}
-                      disabled={checkoutLoading !== null || portalLoading}
+                      onClick={() => isCurrentPlan ? handleRenew(tier) : handleUpgrade(tier)}
+                      disabled={checkoutLoading !== null || cancelLoading}
                     >
                       {checkoutLoading === tier ? (
                         <Zap className="h-4 w-4 animate-pulse" />
                       ) : isCurrentPlan ? (
-                        'Manage Plan'
+                        'Renew Plan'
                       ) : (
                         'Select Plan'
                       )}
@@ -281,19 +205,19 @@ const UpgradeModal = ({ open, onOpenChange }: UpgradeModalProps) => {
               You can switch between monthly and yearly anytime.
             </p>
             <p className="text-xs text-muted-foreground">
-              ⚠️ Your card will only be charged after your free trial ends.
+              Payments are processed securely by CPACharge. Your plan turns on once we confirm your payment.
             </p>
           </div>
 
           {/* Cancel subscription option for paid users */}
-          {subscribed && !isTrial && (
+          {subscribed && !isTrial && canCancel && (
             <div className="flex justify-center pt-2">
               <Button 
                 variant="ghost" 
                 size="sm"
                 className="text-muted-foreground gap-2"
-                onClick={handleManageSubscription}
-                disabled={portalLoading}
+                onClick={handleCancel}
+                disabled={cancelLoading}
               >
                 <XCircle className="h-4 w-4" />
                 Cancel Subscription
@@ -302,7 +226,7 @@ const UpgradeModal = ({ open, onOpenChange }: UpgradeModalProps) => {
           )}
 
           {/* Close button for trial users */}
-          {isTrial && !isStripeTrial && (
+          {isTrial && (
             <div className="flex justify-center pt-2">
               <Button variant="ghost" onClick={() => onOpenChange(false)}>
                 Continue with Free Trial

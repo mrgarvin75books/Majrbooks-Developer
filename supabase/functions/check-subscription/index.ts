@@ -1,5 +1,4 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
-import Stripe from "https://esm.sh/stripe@18.5.0";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
 
 const corsHeaders = {
@@ -51,7 +50,7 @@ serve(async (req) => {
         product_id: "admin_access",
         subscription_end: null,
         is_trial: false,
-        is_stripe_trial: false,
+        tier: "enterprise",
         trial_ends_at: null,
         is_admin: true,
         can_cancel: false
@@ -67,9 +66,33 @@ serve(async (req) => {
         status: 200,
       });
 
-    // App-managed 14-day trial (profiles.trial_ends_at). Used only when the
-    // user has no active Stripe subscription, so that paying during the trial
-    // is reflected immediately.
+    // Paid plan, recorded by an admin once the CPACharge payment is matched
+    // (see migration 20261210120000_cpacharge_subscriptions.sql). A canceled
+    // plan keeps access until the end of the period already paid for.
+    const { data: sub } = await supabaseClient
+      .from("subscriptions")
+      .select("tier, billing_cycle, status, current_period_end")
+      .eq("user_id", user.id)
+      .maybeSingle();
+
+    if (sub && new Date(sub.current_period_end) > new Date()) {
+      logStep("Paid subscription found", { tier: sub.tier, status: sub.status });
+      return json({
+        subscribed: true,
+        product_id: sub.tier,
+        tier: sub.tier,
+        billing_cycle: sub.billing_cycle,
+        subscription_end: sub.current_period_end,
+        is_canceled: sub.status === "canceled",
+        is_trial: false,
+        trial_ends_at: null,
+        is_admin: false,
+        can_cancel: sub.status === "active",
+      });
+    }
+
+    // App-managed 14-day trial (profiles.trial_ends_at), used when there is
+    // no paid period running.
     const { data: profile } = await supabaseClient
       .from("profiles")
       .select("trial_ends_at")
@@ -77,76 +100,32 @@ serve(async (req) => {
       .maybeSingle();
     const appTrialActive = !!profile?.trial_ends_at && new Date(profile.trial_ends_at) > new Date();
 
-    const notSubscribed = () =>
-      appTrialActive
-        ? json({
-            subscribed: true,
-            product_id: "trial",
-            subscription_end: profile!.trial_ends_at,
-            is_trial: true,
-            is_stripe_trial: false,
-            trial_ends_at: profile!.trial_ends_at,
-            is_admin: false,
-            can_cancel: false,
-          })
-        : json({
-            subscribed: false,
-            product_id: null,
-            subscription_end: null,
-            is_trial: false,
-            is_stripe_trial: false,
-            trial_ends_at: null,
-            is_admin: false,
-            can_cancel: false,
-          });
-
-    const stripeKey = Deno.env.get("STRIPE_SECRET_KEY");
-    if (!stripeKey) {
-      logStep("STRIPE_SECRET_KEY not configured");
-      return notSubscribed();
+    if (appTrialActive) {
+      return json({
+        subscribed: true,
+        product_id: "trial",
+        tier: "trial",
+        subscription_end: profile!.trial_ends_at,
+        is_trial: true,
+        trial_ends_at: profile!.trial_ends_at,
+        is_admin: false,
+        can_cancel: false,
+      });
     }
 
-    const stripe = new Stripe(stripeKey, { apiVersion: "2025-08-27.basil" });
-    const customers = await stripe.customers.list({ email: user.email, limit: 1 });
-    if (customers.data.length === 0) {
-      logStep("No Stripe customer found");
-      return notSubscribed();
-    }
-
-    const customerId = customers.data[0].id;
-    const subscriptions = await stripe.subscriptions.list({ customer: customerId, limit: 10 });
-    const subscription = subscriptions.data.find((sub: Stripe.Subscription) =>
-      sub.status === "active" || sub.status === "trialing"
-    );
-    if (!subscription) {
-      logStep("No active or trialing subscription found");
-      return notSubscribed();
-    }
-
-    const isTrialing = subscription.status === "trialing";
-    const firstItem = subscription.items?.data?.[0];
-    // In API version 2025-08-27.basil, current_period_end lives on the
-    // subscription item, not the subscription. Support both shapes.
-    // deno-lint-ignore no-explicit-any
-    const periodEndUnix = (firstItem as any)?.current_period_end ?? (subscription as any).current_period_end;
-    const subscriptionEnd = typeof periodEndUnix === "number" ? new Date(periodEndUnix * 1000).toISOString() : null;
-    const price = firstItem?.price;
-    const productId = typeof price?.product === "string" ? price.product : price?.product?.id ?? null;
-    const trialEndsAt = isTrialing && subscription.trial_end
-      ? new Date(subscription.trial_end * 1000).toISOString()
-      : null;
-
-    logStep("Subscription found", { subscriptionId: subscription.id, status: subscription.status, productId });
-
+    logStep("No active plan or trial", { expiredPlan: sub?.tier ?? null });
     return json({
-      subscribed: true,
-      product_id: productId,
-      subscription_end: isTrialing ? trialEndsAt : subscriptionEnd,
-      is_trial: isTrialing,
-      is_stripe_trial: isTrialing,
-      trial_ends_at: trialEndsAt,
+      subscribed: false,
+      product_id: null,
+      tier: null,
+      // The plan that lapsed, so the app can offer a one-click renewal.
+      expired_tier: sub?.tier ?? null,
+      expired_billing_cycle: sub?.billing_cycle ?? null,
+      subscription_end: sub?.current_period_end ?? null,
+      is_trial: false,
+      trial_ends_at: null,
       is_admin: false,
-      can_cancel: true, // User can always cancel via customer portal
+      can_cancel: false,
     });
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);

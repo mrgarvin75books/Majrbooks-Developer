@@ -2,7 +2,8 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { User, Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { useNavigate } from "react-router-dom";
-import { getTierByProductId, SubscriptionTier } from "@/lib/subscriptionTiers";
+import { BillingCycle, isPaidTier, PaidTier, SubscriptionTier } from "@/lib/subscriptionTiers";
+import { requestCancellation } from "@/lib/cpacharge";
 
 type AppRole = 'admin' | 'user' | 'client';
 
@@ -14,7 +15,13 @@ interface AuthContextType {
   subscribed: boolean;
   subscriptionEnd: string | null;
   isTrial: boolean;
-  isStripeTrial: boolean;
+  /** monthly or yearly, for a paid plan. */
+  billingCycle: BillingCycle | null;
+  /** Cancellation was processed; access continues until subscriptionEnd. */
+  isCanceled: boolean;
+  /** The paid plan that lapsed, if any, so it can be renewed in one click. */
+  expiredTier: PaidTier | null;
+  expiredBillingCycle: BillingCycle | null;
   trialDaysRemaining: number | null;
   canCancel: boolean;
   signIn: (email: string, password: string) => Promise<{ error: any }>;
@@ -23,7 +30,8 @@ interface AuthContextType {
   isPasswordRecovery: boolean;
   updatePassword: (newPassword: string) => Promise<{ error: any }>;
   checkSubscription: () => Promise<void>;
-  openCustomerPortal: () => Promise<void>;
+  /** Asks the firm to cancel the plan at the end of the paid period. */
+  cancelSubscription: () => Promise<void>;
   loading: boolean;
   /** Platform administrator (MAJR Books staff). */
   isAdmin: boolean;
@@ -51,7 +59,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [subscribed, setSubscribed] = useState(false);
   const [subscriptionEnd, setSubscriptionEnd] = useState<string | null>(null);
   const [isTrial, setIsTrial] = useState(false);
-  const [isStripeTrial, setIsStripeTrial] = useState(false);
+  const [billingCycle, setBillingCycle] = useState<BillingCycle | null>(null);
+  const [isCanceled, setIsCanceled] = useState(false);
+  const [expiredTier, setExpiredTier] = useState<PaidTier | null>(null);
+  const [expiredBillingCycle, setExpiredBillingCycle] = useState<BillingCycle | null>(null);
   const [trialDaysRemaining, setTrialDaysRemaining] = useState<number | null>(null);
   const [canCancel, setCanCancel] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -101,7 +112,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         setSubscribed(true);
         setSubscriptionTier('enterprise');
         setIsTrial(false);
-        setIsStripeTrial(false);
+        setBillingCycle(null);
+        setIsCanceled(false);
+        setExpiredTier(null);
+        setExpiredBillingCycle(null);
         setTrialDaysRemaining(null);
         setSubscriptionEnd(null);
         setCanCancel(false);
@@ -110,10 +124,13 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       
       setSubscribed(data.subscribed || false);
       setIsTrial(data.is_trial || false);
-      setIsStripeTrial(data.is_stripe_trial || false);
       setCanCancel(data.can_cancel || false);
+      setBillingCycle(data.billing_cycle ?? null);
+      setIsCanceled(data.is_canceled || false);
+      setExpiredTier(isPaidTier(data.expired_tier) ? data.expired_tier : null);
+      setExpiredBillingCycle(data.expired_billing_cycle ?? null);
       
-      if (data.is_trial || data.is_stripe_trial) {
+      if (data.is_trial) {
         // During free trial, give full access (trial tier has all features)
         setSubscriptionTier('trial');
         
@@ -127,9 +144,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           const daysRemaining = Math.ceil((endDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
           setTrialDaysRemaining(Math.max(0, daysRemaining));
         }
-      } else if (data.subscribed && data.product_id) {
+      } else if (data.subscribed && isPaidTier(data.tier)) {
         // Active paid subscription - features based on their chosen plan
-        setSubscriptionTier(getTierByProductId(data.product_id));
+        setSubscriptionTier(data.tier);
         setSubscriptionEnd(data.subscription_end || null);
         setTrialDaysRemaining(null);
       } else {
@@ -143,18 +160,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     }
   };
 
-  const openCustomerPortal = async () => {
-    try {
-      const { data, error } = await supabase.functions.invoke('customer-portal');
-      
-      if (error) throw error;
-      
-      if (data?.url) {
-        window.open(data.url, '_blank');
-      }
-    } catch (err) {
-      console.error('Failed to open customer portal:', err);
-    }
+  const cancelSubscription = async () => {
+    await requestCancellation();
   };
 
   // The server derives the recipient from the account itself; for signups
@@ -305,7 +312,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     setSubscriptionTier(null);
     setSubscriptionEnd(null);
     setIsTrial(false);
-    setIsStripeTrial(false);
+    setBillingCycle(null);
+    setIsCanceled(false);
+    setExpiredTier(null);
+    setExpiredBillingCycle(null);
     setTrialDaysRemaining(null);
     setCanCancel(false);
     navigate("/");
@@ -320,7 +330,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       subscribed,
       subscriptionEnd,
       isTrial,
-      isStripeTrial,
+      billingCycle,
+      isCanceled,
+      expiredTier,
+      expiredBillingCycle,
       trialDaysRemaining,
       canCancel,
       signIn,
@@ -329,7 +342,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       isPasswordRecovery,
       updatePassword,
       checkSubscription,
-      openCustomerPortal,
+      cancelSubscription,
       // Not "loaded" until the role is known, so route guards never act on a null role.
       loading: loading || (!!user && roleLoading),
       isAdmin: role === 'admin',

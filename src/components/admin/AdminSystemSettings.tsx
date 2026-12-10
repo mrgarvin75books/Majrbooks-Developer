@@ -71,13 +71,13 @@ interface Integration {
 
 const defaultIntegrations: Integration[] = [
   {
-    id: "stripe",
-    name: "Stripe Payments",
-    description: "Payment processing and subscriptions",
+    id: "cpacharge",
+    name: "CPACharge Payments",
+    description: "Subscription payments via the firm's CPACharge page; approve them under Admin → Billing",
     icon: CreditCard,
     status: "connected",
     configFields: [
-      { key: "webhook_url", label: "Webhook URL", placeholder: "https://your-app.com/webhook", type: "url" },
+      { key: "payment_page_url", label: "Payment page URL", placeholder: "https://secure.cpacharge.com/pages/your-firm/payments", type: "url" },
     ],
   },
   {

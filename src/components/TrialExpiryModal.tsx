@@ -9,11 +9,10 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Clock, Zap, Check, AlertTriangle, Crown, CreditCard, XCircle, Sparkles } from "lucide-react";
-import { SUBSCRIPTION_TIERS, SubscriptionTier } from "@/lib/subscriptionTiers";
-import { supabase } from "@/integrations/supabase/client";
+import { Clock, Zap, Check, AlertTriangle, Crown, Sparkles } from "lucide-react";
+import { PAID_TIERS, PaidTier, SUBSCRIPTION_TIERS } from "@/lib/subscriptionTiers";
 import { useAuth } from "@/contexts/AuthContext";
-import { format } from "date-fns";
+import { usePlanCheckout } from "@/hooks/usePlanCheckout";
 import { cn } from "@/lib/utils";
 import { Switch } from "@/components/ui/switch";
 import { safeStorage } from "@/lib/safeStorage";
@@ -26,10 +25,9 @@ interface TrialExpiryModalProps {
 
 const TrialExpiryModal = ({ daysRemaining, isTrialExpired, userEmail }: TrialExpiryModalProps) => {
   const navigate = useNavigate();
-  const { user, isStripeTrial, subscriptionEnd, openCustomerPortal, subscriptionTier } = useAuth();
+  const { user } = useAuth();
+  const { choosePlan, checkoutLoading } = usePlanCheckout();
   const [open, setOpen] = useState(false);
-  const [checkoutLoading, setCheckoutLoading] = useState<string | null>(null);
-  const [portalLoading, setPortalLoading] = useState(false);
   const [dismissedUntil, setDismissedUntil] = useState<string | null>(null);
   const [isYearly, setIsYearly] = useState(false);
 
@@ -67,53 +65,14 @@ const TrialExpiryModal = ({ daysRemaining, isTrialExpired, userEmail }: TrialExp
     setOpen(false);
   };
 
-  const handleUpgrade = async (tier: SubscriptionTier) => {
-    if (tier === 'trial') return;
-    
-    setCheckoutLoading(tier);
-    try {
-      const tierConfig = SUBSCRIPTION_TIERS[tier];
-      const priceId = isYearly ? tierConfig.yearly_price_id : tierConfig.price_id;
-      
-      const { data, error } = await supabase.functions.invoke('create-checkout', {
-        body: { priceId, withTrial: false } // No trial for upgrades
-      });
-
-      if (error) throw error;
-      
-      if (data?.url) {
-        window.open(data.url, '_blank');
-      }
-    } catch (error) {
-      console.error('Checkout error:', error);
-    } finally {
-      setCheckoutLoading(null);
-    }
-  };
-
-  const handleManageSubscription = async () => {
-    setPortalLoading(true);
-    try {
-      await openCustomerPortal();
-    } finally {
-      setPortalLoading(false);
-    }
+  const handleUpgrade = async (tier: PaidTier) => {
+    await choosePlan(tier, isYearly ? "yearly" : "monthly");
   };
 
   // If trial is expired, force the modal (can't dismiss easily)
   const canDismiss = !isTrialExpired;
 
-  // Format the trial end date for display
-  const formattedTrialEnd = subscriptionEnd 
-    ? format(new Date(subscriptionEnd), "MMMM d, yyyy")
-    : null;
-
-  // Get the plan name for Stripe trial users
-  const planName = subscriptionTier && subscriptionTier !== 'trial' 
-    ? SUBSCRIPTION_TIERS[subscriptionTier]?.name 
-    : null;
-
-  const planOrder: SubscriptionTier[] = ['starter', 'pro', 'enterprise'];
+  const planOrder = PAID_TIERS;
 
   return (
     <Dialog open={open} onOpenChange={canDismiss ? setOpen : undefined}>
@@ -139,9 +98,7 @@ const TrialExpiryModal = ({ daysRemaining, isTrialExpired, userEmail }: TrialExp
           <DialogDescription className="text-center text-base">
             {isTrialExpired 
               ? "To continue using MAJR Books and access all your data, please select a plan below."
-              : isStripeTrial && planName
-                ? `Your ${planName} plan trial ends on ${formattedTrialEnd}. Your card will be charged automatically unless you cancel before then.`
-                : "Choose a plan to continue enjoying all features. Your card will be charged after the trial ends."
+              : "Choose a plan to keep enjoying all features after your trial. You'll pay securely through CPACharge."
             }
           </DialogDescription>
         </DialogHeader>
@@ -159,41 +116,6 @@ const TrialExpiryModal = ({ daysRemaining, isTrialExpired, userEmail }: TrialExp
               Yearly <span className="text-green-600 font-semibold">(Save 2 months!)</span>
             </span>
           </div>
-
-          {/* Stripe Trial Info - Show billing info and cancel option */}
-          {isStripeTrial && !isTrialExpired && (
-            <Card className="bg-blue-50 border-blue-200 dark:bg-blue-900/20 dark:border-blue-800">
-              <CardContent className="pt-4">
-                <div className="flex items-start gap-3">
-                  <CreditCard className="h-5 w-5 text-blue-600 flex-shrink-0 mt-0.5" />
-                  <div className="flex-1">
-                    <p className="font-medium text-sm text-blue-900 dark:text-blue-100">
-                      {planName} Trial - Ends {formattedTrialEnd}
-                    </p>
-                    <p className="text-sm text-blue-700 dark:text-blue-300 mt-1">
-                      You won't be charged until your trial ends. Cancel anytime before then to avoid charges.
-                    </p>
-                    <Button 
-                      variant="outline" 
-                      size="sm" 
-                      className="mt-3 gap-2 text-blue-700 border-blue-300 hover:bg-blue-100 dark:text-blue-300 dark:border-blue-700 dark:hover:bg-blue-900/40"
-                      onClick={handleManageSubscription}
-                      disabled={portalLoading}
-                    >
-                      {portalLoading ? (
-                        <Zap className="h-4 w-4 animate-pulse" />
-                      ) : (
-                        <>
-                          <XCircle className="h-4 w-4" />
-                          Cancel Before Trial Ends
-                        </>
-                      )}
-                    </Button>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          )}
 
           {/* Benefits reminder */}
           <Card className="bg-primary/5 border-primary/20">
@@ -225,8 +147,8 @@ const TrialExpiryModal = ({ daysRemaining, isTrialExpired, userEmail }: TrialExp
             </CardContent>
           </Card>
 
-          {/* Plan options - Only show if trial expired or not a Stripe trial */}
-          {(isTrialExpired || !isStripeTrial) && (
+          {/* Plan options */}
+          {(
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {planOrder.map((tier) => {
                 const config = SUBSCRIPTION_TIERS[tier];

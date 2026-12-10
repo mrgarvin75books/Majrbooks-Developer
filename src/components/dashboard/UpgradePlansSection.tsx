@@ -2,9 +2,8 @@ import { useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Check, Rocket, Star, Crown, Sparkles, Zap } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
-import { toast } from "sonner";
-import { SUBSCRIPTION_TIERS, SubscriptionTier } from "@/lib/subscriptionTiers";
+import { PAID_TIERS, PaidTier, SUBSCRIPTION_TIERS } from "@/lib/subscriptionTiers";
+import { usePlanCheckout } from "@/hooks/usePlanCheckout";
 import { cn } from "@/lib/utils";
 import { Switch } from "@/components/ui/switch";
 
@@ -13,36 +12,14 @@ interface UpgradePlansSectionProps {
 }
 
 export const UpgradePlansSection = ({ onUpgradeComplete }: UpgradePlansSectionProps) => {
-  const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
+  const { choosePlan, checkoutLoading: loadingPlan } = usePlanCheckout();
   const [isYearly, setIsYearly] = useState(false);
 
-  const handleUpgrade = async (tier: SubscriptionTier) => {
-    if (tier === 'trial') return;
-    
-    setLoadingPlan(tier);
-    try {
-      const tierConfig = SUBSCRIPTION_TIERS[tier];
-      const priceId = isYearly ? tierConfig.yearly_price_id : tierConfig.price_id;
-      
-      const { data, error } = await supabase.functions.invoke("create-checkout", {
-        body: { priceId },
-      });
-
-      if (error) throw error;
-
-      if (data?.url) {
-        window.open(data.url, "_blank");
-        onUpgradeComplete?.();
-      }
-    } catch (error) {
-      console.error("Error creating checkout:", error);
-      toast.error("Failed to start checkout. Please try again.");
-    } finally {
-      setLoadingPlan(null);
-    }
+  const handleUpgrade = async (tier: PaidTier) => {
+    if (await choosePlan(tier, isYearly ? "yearly" : "monthly")) onUpgradeComplete?.();
   };
 
-  const planOrder: SubscriptionTier[] = ['starter', 'pro', 'enterprise'];
+  const planOrder = PAID_TIERS;
 
   return (
     <Card className="border-2 border-primary/20 bg-gradient-to-br from-primary/5 via-background to-accent/5">
@@ -153,7 +130,7 @@ export const UpgradePlansSection = ({ onUpgradeComplete }: UpgradePlansSectionPr
         <div className="mt-8 text-center">
           <p className="text-sm text-muted-foreground flex items-center justify-center gap-2">
             <Sparkles className="h-4 w-4" />
-            Switch between monthly and yearly anytime • Cancel anytime • Secure payment via Stripe
+            Switch between monthly and yearly anytime • Cancel anytime • Secure payment via CPACharge
           </p>
         </div>
       </CardContent>
