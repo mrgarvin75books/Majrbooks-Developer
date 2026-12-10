@@ -76,3 +76,12 @@ verify_jwt = true
 # JWT, and verify it themselves (supabase/functions/_shared/partnerAuth.ts).
 [functions.partner-sso]
 verify_jwt = false
+
+[functions.partner-client-match]
+verify_jwt = false
+
+[functions.partner-upload-link]
+verify_jwt = false
+
+[functions.partner-upload-complete]
+verify_jwt = false
