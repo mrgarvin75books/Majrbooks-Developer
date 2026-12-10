@@ -1,6 +1,6 @@
 # MAJR Books × MAJR Pro integration: pre-implementation plan
 
-Status: **proposal, awaiting approval.** No code, migration or deployment has been made.
+Status: **approved 2026-12-10; Phase 1 implemented on this branch** (not applied to any live database). Decisions are recorded at the end.
 Branch: `claude/great-fermi-uvjgah` · 2026-12-10
 
 ---
@@ -50,7 +50,7 @@ All changes are additive. Nothing existing is renamed or removed.
 
 | File | Change |
 |---|---|
-| `supabase/migrations/2026121010000_partner_integration.sql` | **New.** Tables, column, index, RLS (§3) |
+| `supabase/migrations/20261210100000_partner_integration.sql` | **New.** Tables, column, index, RLS (§3) |
 | `supabase/functions/_shared/partnerAuth.ts` | **New.** HS256 token verification, claim checks, replay guard, partner-link lookup, audit helper |
 | `supabase/functions/_shared/partnerFiles.ts` | **New.** Filename/MIME/size validation and the storage-path builder (mirrors `ClientDetails.tsx`) |
 | `supabase/functions/partner-sso/index.ts` | **New** (§4) |
@@ -219,7 +219,7 @@ Server-to-server. Body:
    * `transferred` → return `{ status: "transferred", transfer_id }` without a new URL (duplicate prevented).
    * `pending`/`uploading`/`failed` → reuse the **same** `storage_path`, increment `attempts` (max 5).
    * none → insert a new row with path
-     `{owner}/{client_id}/{Date.now()}_{safe_name}` (identical to `ClientDetails.tsx`, so the file appears in the client's existing Documents list with no UI change; see the folder decision below).
+     `{owner}/{client_id}/From MAJR Pro/{Date.now()}_{safe_name}` (the `ClientDetails.tsx` layout, inside a fixed "From MAJR Pro" subfolder, so the file appears in the client's existing Documents list with no UI change).
 5. `storage.from('client-documents').createSignedUploadUrl(path)` with the service role; set status `uploading`.
 6. Return `{ transfer_id, status: "uploading", upload_url, token, path }`.
 
@@ -355,13 +355,15 @@ Statuses shown in MAJR Pro map 1:1 to `partner_document_transfers.status`. A ret
 
 ---
 
-## Decisions needed before implementation
+## Decisions (answered 2026-12-10)
 
-1. **SSO identity:** sign staff in as their *own* MAJR Books user (owner or team member matched by email — recommended), or always as the firm owner account?
-2. **Unmatched clients:** return candidates for MAJR Pro staff to confirm, and create only when MAJR Pro says so (recommended), or auto-create whenever there's no `external_ref` match (the brief's literal wording, but it will duplicate clients that already exist in Books without a reference)?
-3. **Landing folder:** client's top-level Documents folder (brief's default), or a `From MAJR Pro` subfolder inside the client?
-4. **Environment details:** MAJR Pro's production and staging origins (for `frame-ancestors` and `postMessage` checks); whether a staging Supabase project can be created; confirmation that Vercel's Git integration deploys `main`, and that Lovable editing is frozen.
-5. **Disabling a firm mid-session:** is it enough that disabling blocks all *new* SSO logins and transfers immediately (sessions already open end at sign-out / refresh-token expiry), or should disabling also revoke open SSO sessions? (Possible, via `auth.admin.signOut` for the mapped users, at the cost of also signing those users out of direct logins.)
+1. **SSO identity:** staff are signed in as **their own** MAJR Books user: the firm owner, or an active team member of the mapped firm, matched by the email in the token. Staff without a MAJR Books user are refused with a message to ask the owner for an invite. No accounts are created.
+2. **Unmatched clients:** `partner-client-match` returns candidates for staff to confirm; a client is created only when MAJR Pro asks (`create_if_missing`). Existing client fields are never overwritten.
+3. **Landing folder:** a fixed **`From MAJR Pro`** subfolder inside the client's Documents.
+4. **Who can sign in:** automatic sign-in works only for people signed in to MAJR Pro, and only MAJR Pro may embed MAJR Books. **Normal email + password login stays available to everyone.**
+5. **Turning a firm off:** blocks new SSO and transfers immediately **and signs the firm's owner and active team members out** (all their sessions, on every device, including direct logins). Implemented as a database trigger on `partner_links`, so it applies however the link is switched off (SQL or a future admin screen). Access tokens already issued stay valid until they expire (up to the project's JWT expiry, 1 hour by default); no new ones can be obtained.
+
+Still needed from you: MAJR Pro's production and staging origins; a staging Supabase project; confirmation that Vercel's Git integration deploys `main` and that Lovable editing is frozen.
 
 ## Implementation phases (after approval)
 

@@ -91,6 +91,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { safeStorage } from "@/lib/safeStorage";
 
 interface LayoutProps {
   children: ReactNode;
@@ -243,7 +244,7 @@ const Layout = ({ children }: LayoutProps) => {
   const { canKeepBooks } = useCurrentBusiness();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
-    const saved = localStorage.getItem('sidebarCollapsed');
+    const saved = safeStorage.getItem('sidebarCollapsed');
     return saved === 'true';
   });
   const [expandedNavItems, setExpandedNavItems] = useState<Record<string, boolean>>({});
@@ -258,7 +259,7 @@ const Layout = ({ children }: LayoutProps) => {
   const toggleSidebarCollapse = () => {
     setSidebarCollapsed(prev => {
       const newValue = !prev;
-      localStorage.setItem('sidebarCollapsed', String(newValue));
+      safeStorage.setItem('sidebarCollapsed', String(newValue));
       return newValue;
     });
   };
@@ -381,8 +382,8 @@ const Layout = ({ children }: LayoutProps) => {
       loadProfile();
     }
 
-    const savedOrder = localStorage.getItem('yourBooksOrder');
-    const savedVisibility = localStorage.getItem('yourBooksVisibility');
+    const savedOrder = safeStorage.getItem('yourBooksOrder');
+    const savedVisibility = safeStorage.getItem('yourBooksVisibility');
 
     let visibilityMap: Record<string, boolean> = {};
     if (savedVisibility) {
@@ -426,7 +427,7 @@ const Layout = ({ children }: LayoutProps) => {
         const oldIndex = items.findIndex((item) => item.id === active.id);
         const newIndex = items.findIndex((item) => item.id === over.id);
         const newItems = arrayMove(items, oldIndex, newIndex);
-        localStorage.setItem('yourBooksOrder', JSON.stringify(newItems.map(item => item.id)));
+        safeStorage.setItem('yourBooksOrder', JSON.stringify(newItems.map(item => item.id)));
         return newItems;
       });
     }
@@ -441,7 +442,7 @@ const Layout = ({ children }: LayoutProps) => {
       newItems.forEach(item => {
         visibilityMap[item.id] = item.visible !== false;
       });
-      localStorage.setItem('yourBooksVisibility', JSON.stringify(visibilityMap));
+      safeStorage.setItem('yourBooksVisibility', JSON.stringify(visibilityMap));
       return newItems;
     });
   };
@@ -965,8 +966,8 @@ const Layout = ({ children }: LayoutProps) => {
                       size="sm"
                       onClick={() => {
                         setYourBooksItems(defaultYourBooksItems.map(item => ({ ...item, visible: true })));
-                        localStorage.removeItem('yourBooksOrder');
-                        localStorage.removeItem('yourBooksVisibility');
+                        safeStorage.removeItem('yourBooksOrder');
+                        safeStorage.removeItem('yourBooksVisibility');
                       }}
                       className="h-6 px-1.5 text-white/40 hover:text-white hover:bg-white/10"
                       title="Reset to default order"

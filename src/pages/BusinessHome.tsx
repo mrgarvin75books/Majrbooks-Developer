@@ -26,6 +26,7 @@ import {
 } from "@/lib/dateRanges";
 import JournalEntryDetailDialog from "@/components/JournalEntryDetailDialog";
 import { cn } from "@/lib/utils";
+import { safeStorage } from "@/lib/safeStorage";
 
 interface DashboardData {
   kpis: {
@@ -56,7 +57,7 @@ const RANGE_KEY = "majr.home.range";
 const COMPARE_KEY = "majr.home.compare";
 const read = <T extends string>(key: string, fallback: T, allowed: readonly string[]): T => {
   try {
-    const v = localStorage.getItem(key);
+    const v = safeStorage.getItem(key);
     return v && allowed.includes(v) ? (v as T) : fallback;
   } catch {
     return fallback;
@@ -64,7 +65,7 @@ const read = <T extends string>(key: string, fallback: T, allowed: readonly stri
 };
 const write = (key: string, v: string) => {
   try {
-    localStorage.setItem(key, v);
+    safeStorage.setItem(key, v);
   } catch {
     /* ignore */
   }

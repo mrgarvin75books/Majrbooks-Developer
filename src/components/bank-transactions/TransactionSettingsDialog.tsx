@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { toast } from "sonner";
+import { safeStorage } from "@/lib/safeStorage";
 
 interface TransactionSettingsDialogProps {
   open: boolean;
@@ -45,7 +46,7 @@ export const TransactionSettingsDialog = ({
       compactView,
       showRunningBalance,
     };
-    localStorage.setItem("transactionSettings", JSON.stringify(settings));
+    safeStorage.setItem("transactionSettings", JSON.stringify(settings));
     toast.success("Settings saved successfully");
     onOpenChange(false);
   };

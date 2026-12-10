@@ -71,3 +71,8 @@ verify_jwt = true
 
 [functions.email-admin]
 verify_jwt = true
+
+# MAJR Pro partner integration. These take a partner token, not a Supabase
+# JWT, and verify it themselves (supabase/functions/_shared/partnerAuth.ts).
+[functions.partner-sso]
+verify_jwt = false
