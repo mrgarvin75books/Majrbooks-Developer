@@ -3,6 +3,8 @@
 For the MAJR Pro team, in answer to *"MAJR Books · Integration Request (draft for review)"*.
 Status 2026-12-10: database live in production; SSO built and tested on a branch, **not yet deployed**; document endpoints designed, not built.
 
+> **Action needed now (found 2026-12-10):** MAJR Pro's Bookkeeping frame loads **`https://majrbooks.vercel.app/dashboard`**. That is an old copy of MAJR Books, on a hosting account and database (`nwagunmqojlcxgmgyfdo`) that MAJR Books no longer uses or controls, so staff see out-of-date data there. Please change the frame to **`https://majrbooks.com/dashboard`**, and use **`https://majrbooks.com/sso#t=<token>`** for single sign-on. The sign-in endpoint only accepts requests from majrbooks.com.
+
 **Short answer: yes, the approach is accepted.** Your four pieces are what we built, with the table and the `external_ref` column + index exactly as you proposed. Five details differ from your draft (§2). Each is small, but your side needs to know about them.
 
 ---
