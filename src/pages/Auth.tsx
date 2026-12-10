@@ -11,6 +11,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import logoImage from "@/assets/logo-majr-books-new.jpg";
 import { SUBSCRIPTION_TIERS, SubscriptionTier, TRIAL_DURATION_DAYS } from "@/lib/subscriptionTiers";
 import { supabase } from "@/integrations/supabase/client";
+import { getLoginHint } from "@/lib/embedSession";
 
 const Auth = () => {
   const [loading, setLoading] = useState(false);
@@ -30,7 +31,8 @@ const Auth = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const [loginData, setLoginData] = useState({ email: "", password: "" });
+  // An embedding app (e.g. MAJR Pro) can say who should sign in via ?login_hint=.
+  const [loginData, setLoginData] = useState(() => ({ email: getLoginHint() ?? "", password: "" }));
   const [signupData, setSignupData] = useState({ email: "", password: "", fullName: "", businessName: "" });
   const [unconfirmedEmail, setUnconfirmedEmail] = useState<string | null>(null);
   const [resendingConfirmation, setResendingConfirmation] = useState(false);

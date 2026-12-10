@@ -3,6 +3,7 @@ import { User, Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { useNavigate } from "react-router-dom";
 import { getTierByProductId, SubscriptionTier } from "@/lib/subscriptionTiers";
+import { enforceLoginHint, getLoginHint, listenForParentSession, notifyParentSignedIn } from "@/lib/embedSession";
 
 type AppRole = 'admin' | 'user' | 'client';
 
@@ -216,6 +217,25 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
     return () => subscription.unsubscribe();
   }, []);
+
+  // When shown inside another app (e.g. MAJR Pro), accept the session it
+  // hands over and make sure we are not showing someone else's account.
+  useEffect(() => listenForParentSession(), []);
+
+  useEffect(() => {
+    if (loading) return;
+    let cancelled = false;
+    (async () => {
+      if (await enforceLoginHint(user?.email)) {
+        if (cancelled) return;
+        const hint = getLoginHint();
+        navigate(`/auth${hint ? `?login_hint=${encodeURIComponent(hint)}` : ""}`);
+        return;
+      }
+      if (!cancelled) notifyParentSignedIn(user?.email ?? null);
+    })();
+    return () => { cancelled = true; };
+  }, [user?.email, loading]);
 
   // Check subscription when session changes
   useEffect(() => {

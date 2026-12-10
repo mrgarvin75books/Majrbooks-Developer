@@ -1090,9 +1090,10 @@ const Layout = ({ children }: LayoutProps) => {
                         <UserCircle className="h-5 w-5 text-primary" />
                       </div>
                     )}
-                    <div className="hidden md:flex flex-col items-start">
-                      <span className="text-sm font-medium">
-                        {isAdmin ? "Majr Books" : (profile?.full_name || user?.email?.split("@")[0] || (isStaff ? "Staff" : "User"))}
+                    <div className="hidden md:flex flex-col items-start" title={user?.email ?? undefined}>
+                      {/* Show who is actually signed in (admins too), so it is obvious which account is open. */}
+                      <span className="text-sm font-medium max-w-[180px] truncate">
+                        {profile?.full_name || user?.email || (isAdmin ? "Majr Books" : isStaff ? "Staff" : "User")}
                       </span>
                       <span className={cn(
                         "text-xs font-medium px-1.5 py-0.5 rounded",
