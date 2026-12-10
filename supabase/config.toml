@@ -71,3 +71,12 @@ verify_jwt = true
 
 [functions.email-admin]
 verify_jwt = true
+
+[functions.partner-sso]
+verify_jwt = false
+
+[functions.partner-client-match]
+verify_jwt = false
+
+[functions.partner-upload-link]
+verify_jwt = false
