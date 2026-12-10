@@ -200,3 +200,116 @@ Deno.test("switched off when the shared secret is not configured", async () => {
   const res = await handle(post({ token: await token() }), admin as any, { current: null });
   assertEquals(res.status, 503);
 });
+
+// ---------------------------------------------------------------------------
+// Option B: the user's existing MAJR Pro login (pro_access_token)
+// ---------------------------------------------------------------------------
+const PRO = { url: "https://pro.supabase.test", key: "sb_publishable_test" };
+const proUsers: Record<string, Record<string, unknown>> = {
+  "aaa.owner.sig": { id: "pro-1", email: "Owner@FirmA.test", email_confirmed_at: "2026-01-01T00:00:00Z" },
+  "aaa.staff.sig": { id: "pro-2", email: "staff@firma.test", email_confirmed_at: "2026-01-01T00:00:00Z" },
+  "aaa.ownerb.sig": { id: "pro-3", email: "owner@firmb.test", email_confirmed_at: "2026-01-01T00:00:00Z" },
+  "aaa.stranger.sig": { id: "pro-4", email: "someone@else.test", email_confirmed_at: "2026-01-01T00:00:00Z" },
+  "aaa.unconfirmed.sig": { id: "pro-5", email: "staff@firma.test", email_confirmed_at: null },
+  "aaa.anon.sig": { id: "pro-6", email: "staff@firma.test", email_confirmed_at: "2026-01-01T00:00:00Z", is_anonymous: true },
+  "aaa.pending.sig": { id: "pro-7", email: "pending@firma.test", email_confirmed_at: "2026-01-01T00:00:00Z" },
+};
+
+function proFetch() {
+  const calls: { url: string; headers: Record<string, string> }[] = [];
+  const fn = ((url: string, init?: RequestInit) => {
+    const headers = init?.headers as Record<string, string>;
+    calls.push({ url, headers });
+    const token = (headers.Authorization ?? "").replace(/^Bearer /, "");
+    const user = headers.apikey === PRO.key ? proUsers[token] : undefined;
+    return Promise.resolve(
+      user
+        ? new Response(JSON.stringify(user), { status: 200 })
+        : new Response(JSON.stringify({ msg: "invalid JWT" }), { status: 401 }),
+    );
+  }) as typeof fetch;
+  return { fn, calls };
+}
+
+async function callPro(
+  admin: ReturnType<typeof fakeAdmin>,
+  body: unknown,
+  opts: { pro?: typeof PRO | null; fetch?: ReturnType<typeof proFetch> } = {},
+) {
+  const f = opts.fetch ?? proFetch();
+  // deno-lint-ignore no-explicit-any
+  const res = await handle(post(body), admin as any, { current: null, previous: null }, opts.pro === undefined ? PRO : opts.pro, f.fn);
+  return { status: res.status, body: await res.json(), calls: f.calls };
+}
+
+Deno.test("MAJR Pro login: the firm owner gets their own account, checked with MAJR Pro's auth", async () => {
+  const admin = fakeAdmin(LINKS);
+  const r = await callPro(admin, { pro_access_token: "aaa.owner.sig" });
+  assertEquals(r.status, 200);
+  assertEquals(r.body.token_hash, "hash-for-Owner@FirmA.test");
+  assertEquals(r.calls.length, 1);
+  assertEquals(r.calls[0].url, "https://pro.supabase.test/auth/v1/user");
+  assertEquals(r.calls[0].headers.apikey, PRO.key);
+  const audit = admin.audits.find((a) => a.action === "partner_sso")!;
+  const details = audit.details as Record<string, unknown>;
+  assertEquals([details.method, details.partner_firm_id, details.pro_user_id], ["majr_pro_session", "firm_a", "pro-1"]);
+  // The MAJR Pro token is never written down.
+  assertEquals(JSON.stringify(admin.audits).includes("aaa.owner.sig"), false);
+});
+
+Deno.test("MAJR Pro login: team members get their own account; the firm is found from the person", async () => {
+  const admin = fakeAdmin(LINKS);
+  assertEquals((await callPro(admin, { pro_access_token: "aaa.staff.sig" })).status, 200);
+  const b = await callPro(admin, { pro_access_token: "aaa.ownerb.sig" });
+  assertEquals(b.status, 200);
+  assertEquals(admin.generated, ["staff@firma.test", "owner@firmb.test"]);
+});
+
+Deno.test("MAJR Pro login: no MAJR Books account, pending invite, firm switched off -> refused", async () => {
+  for (const t of ["aaa.stranger.sig", "aaa.pending.sig"]) {
+    const admin = fakeAdmin(LINKS);
+    const r = await callPro(admin, { pro_access_token: t });
+    assertEquals([r.status, r.body.error], [403, "not_authorized"], t);
+    assertEquals(admin.generated.length, 0);
+  }
+  const off = fakeAdmin({ firm_a: { books_user_id: OWNER_A, is_active: false } });
+  const r = await callPro(off, { pro_access_token: "aaa.owner.sig" });
+  assertEquals([r.status, r.body.error], [403, "not_authorized"]);
+});
+
+Deno.test("MAJR Pro login: unconfirmed or anonymous MAJR Pro users are refused", async () => {
+  for (const t of ["aaa.unconfirmed.sig", "aaa.anon.sig"]) {
+    const admin = fakeAdmin(LINKS);
+    const r = await callPro(admin, { pro_access_token: t });
+    assertEquals([r.status, r.body.error], [403, "not_authorized"], t);
+  }
+});
+
+Deno.test("MAJR Pro login: tokens MAJR Pro rejects, malformed tokens, and switched off", async () => {
+  const admin = fakeAdmin(LINKS);
+  const rejected = await callPro(admin, { pro_access_token: "aaa.forged.sig" });
+  assertEquals([rejected.status, rejected.body.error], [401, "expired_token"]);
+  for (const bad of ["not-a-jwt", 123, "", "a.b.c.d", "x".repeat(9000)]) {
+    const r = await callPro(admin, { pro_access_token: bad });
+    assertEquals([r.status, r.body.error], [401, "invalid_token"], String(bad).slice(0, 20));
+    assertEquals(r.calls.length, 0);
+  }
+  const off = await callPro(admin, { pro_access_token: "aaa.owner.sig" }, { pro: null });
+  assertEquals([off.status, off.body.error], [503, "integration_not_configured"]);
+  assertEquals(admin.generated.length, 0);
+});
+
+Deno.test("MAJR Pro login: MAJR Pro's auth being down is an error, not a sign-in", async () => {
+  const admin = fakeAdmin(LINKS);
+  const down = { fn: (() => Promise.reject(new Error("timeout"))) as typeof fetch, calls: [] };
+  const r = await callPro(admin, { pro_access_token: "aaa.owner.sig" }, { fetch: down });
+  assertEquals(r.status, 500);
+  assertEquals(admin.generated.length, 0);
+});
+
+Deno.test("Option A still works with Option B configured", async () => {
+  const admin = fakeAdmin(LINKS);
+  // deno-lint-ignore no-explicit-any
+  const res = await handle(post({ token: await token() }), admin as any, secrets, PRO, proFetch().fn);
+  assertEquals(res.status, 200);
+});

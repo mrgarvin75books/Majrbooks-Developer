@@ -12,16 +12,22 @@ import logoImage from "@/assets/logo-majr-books-new.jpg";
 /**
  * /sso: automatic sign-in for staff arriving from MAJR Pro.
  *
- * MAJR Pro opens https://majrbooks.com/sso#t=<short-lived, single-use token>
- * (or, embedded, sends the token by postMessage). This page removes the token
- * from the address bar, exchanges it with the partner-sso edge function for a
- * one-time sign-in token, completes a normal Supabase sign-in with verifyOtp,
- * and goes to the dashboard. Email/password sign-in is unaffected.
+ * Two ways in, both handled by the partner-sso edge function:
+ *  A. MAJR Pro opens https://majrbooks.com/sso#t=<short-lived, single-use pass>
+ *     (or, embedded, sends the pass by postMessage as "majr-pro:sso-token").
+ *  B. Embedded at https://majrbooks.com/sso with nothing in the URL, MAJR Pro's
+ *     page answers our "majr-books:sso-ready" with the user's current MAJR Pro
+ *     login ("majr-pro:session", access_token). It travels by postMessage
+ *     only, from an allowed MAJR Pro origin, and is never stored here.
+ * The function answers with a one-time sign-in token; this page completes a
+ * normal Supabase sign-in with verifyOtp and goes to the dashboard.
+ * Email/password sign-in is unaffected.
  */
 
 // MAJR Pro web origins allowed to talk to this page by postMessage
 // (comma-separated, https). Public configuration, not a secret.
-const PARTNER_ORIGINS = String(import.meta.env.VITE_PARTNER_ORIGINS ?? "")
+const DEFAULT_PARTNER_ORIGINS = "https://www.majrpro.com,https://majrpro.com";
+const PARTNER_ORIGINS = String(import.meta.env.VITE_PARTNER_ORIGINS || DEFAULT_PARTNER_ORIGINS)
   .split(",")
   .map((o) => o.trim())
   .filter(Boolean);
@@ -41,7 +47,7 @@ type ErrorCode =
 const MESSAGES: Record<ErrorCode, { title: string; body: string }> = {
   expired_token: {
     title: "This sign-in link has expired",
-    body: "For security, links from MAJR Pro only work for a minute. Close Bookkeeping and open it again from MAJR Pro.",
+    body: "For security, sign-ins from MAJR Pro only work for a short time. Close Bookkeeping and open it again from MAJR Pro. If it keeps happening, sign out of MAJR Pro and back in.",
   },
   token_already_used: {
     title: "This sign-in link was already used",
@@ -104,20 +110,25 @@ function postToParent(message: Record<string, unknown>) {
   }
 }
 
-/** Embedded without a fragment token: ask MAJR Pro for one by postMessage. */
-function requestTokenFromParent(): Promise<string | null> {
+type Credential = { token: string } | { pro_access_token: string };
+
+/** Embedded without a fragment token: ask MAJR Pro by postMessage for a pass (A) or its login (B). */
+function requestCredentialFromParent(): Promise<Credential | null> {
   if (!isEmbedded() || PARTNER_ORIGINS.length === 0) return Promise.resolve(null);
   return new Promise((resolve) => {
     const timer = window.setTimeout(() => finish(null), TOKEN_WAIT_MS);
     function onMessage(event: MessageEvent) {
       if (event.source !== window.parent || !PARTNER_ORIGINS.includes(event.origin)) return;
-      const data = event.data as { type?: unknown; token?: unknown } | null;
-      if (data?.type === "majr-pro:sso-token" && typeof data.token === "string") finish(data.token);
+      const data = event.data as { type?: unknown; token?: unknown; access_token?: unknown } | null;
+      if (data?.type === "majr-pro:sso-token" && typeof data.token === "string") finish({ token: data.token });
+      if (data?.type === "majr-pro:session" && typeof data.access_token === "string") {
+        finish({ pro_access_token: data.access_token });
+      }
     }
-    function finish(token: string | null) {
+    function finish(credential: Credential | null) {
       window.clearTimeout(timer);
       window.removeEventListener("message", onMessage);
-      resolve(token);
+      resolve(credential);
     }
     window.addEventListener("message", onMessage);
     postToParent({ type: "majr-books:sso-ready" });
@@ -128,6 +139,7 @@ const PartnerSso = () => {
   const navigate = useNavigate();
   const [error, setError] = useState<ErrorCode | null>(null);
   const started = useRef(false); // a token works once: never run twice (React StrictMode)
+  const viaSession = useRef(false); // signed in with the MAJR Pro login (Option B)
   const embedded = isEmbedded();
 
   useEffect(() => {
@@ -136,13 +148,15 @@ const PartnerSso = () => {
 
     (async () => {
       try {
-        const token = takeTokenFromUrl() ?? (await requestTokenFromParent());
-        if (!token) {
+        const urlToken = takeTokenFromUrl();
+        const credential: Credential | null = urlToken ? { token: urlToken } : await requestCredentialFromParent();
+        if (!credential) {
           setError("missing_token");
           return;
         }
+        viaSession.current = "pro_access_token" in credential;
 
-        const { data, error: fnError } = await supabase.functions.invoke("partner-sso", { body: { token } });
+        const { data, error: fnError } = await supabase.functions.invoke("partner-sso", { body: credential });
         if (fnError) {
           let code: unknown = "unknown";
           if (fnError instanceof FunctionsHttpError) {
@@ -183,7 +197,7 @@ const PartnerSso = () => {
   }, [navigate]);
 
   const openInNewTab = () => {
-    if (embedded && PARTNER_ORIGINS.length > 0) {
+    if (embedded && PARTNER_ORIGINS.length > 0 && !viaSession.current) {
       // MAJR Pro mints a NEW single-use token and opens MAJR Books top-level.
       postToParent({ type: "majr-books:open-new-tab" });
     } else {

@@ -68,7 +68,30 @@ The page removes the token from the address bar immediately, signs in, and goes 
 | Books → Pro | `{type: "majr-books:signed-in"}` | Sign-in succeeded |
 | Books → Pro | `{type: "majr-books:open-new-tab"}` | User pressed "Open in a new tab": mint a **new** token and `window.open("https://majrbooks.com/sso#t=" + token)` |
 
-### Errors the user can see (and the codes behind them)
+### Option B: sign in with the existing MAJR Pro login (no shared secret)
+If generating a token on your server isn't possible, MAJR Books can instead check the user's **current MAJR Pro login** with your own Supabase Auth.
+Set the frame to `https://majrbooks.com/sso` (nothing after it) and add this to the page that shows the frame, using your existing Supabase client:
+
+```js
+window.addEventListener("message", async (event) => {
+  if (!["https://majrbooks.com", "https://www.majrbooks.com"].includes(event.origin)) return;
+  if (event.data?.type !== "majr-books:sso-ready") return;
+  const { data } = await supabase.auth.getSession();
+  if (data.session) {
+    event.source.postMessage({ type: "majr-pro:session", access_token: data.session.access_token }, event.origin);
+  }
+});
+```
+
+How we handle it:
+- `/sso` asks only `https://www.majrpro.com` / `https://majrpro.com` for it, and accepts an answer only from them.
+- The access token goes **only** by postMessage, never in a URL. We use it for one call, `GET <your Supabase>/auth/v1/user` with your publishable key, and never store or log it.
+- We sign in **only** a MAJR Books account with the same (confirmed) email, as the owner or an active team member of a firm switched on in MAJR Books. No accounts are created.
+
+Please confirm two public values to us: your Supabase project URL and your publishable (anon) key.
+Trade-off for you: for that one check, MAJR Books receives a MAJR Pro access token (valid up to about an hour). Option A avoids that.
+
+
 `expired_token`, `token_already_used` → "close and reopen Bookkeeping" · `integration_disabled` → firm switched off · `not_authorized` → no MAJR Books user with that email in the firm · `invalid_token`, `integration_not_configured`. Every error screen also offers normal email sign-in.
 
 ### Switching a firm off
