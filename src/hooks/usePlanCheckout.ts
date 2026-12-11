@@ -13,12 +13,8 @@ export const usePlanCheckout = () => {
   const choosePlan = async (tier: PaidTier, cycle: BillingCycle): Promise<boolean> => {
     setCheckoutLoading(tier);
     try {
+      // PaymentPendingDialog picks it up from here and asks "I've paid".
       await startPlanPayment(tier, cycle);
-      toast.success("Complete your payment in the CPACharge tab", {
-        description:
-          "Your plan turns on as soon as we confirm the payment, usually within one business day.",
-        duration: 10000,
-      });
       return true;
     } catch (error) {
       console.error("Checkout error:", error);

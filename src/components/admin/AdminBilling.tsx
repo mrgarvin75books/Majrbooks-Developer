@@ -26,6 +26,8 @@ interface PaymentRequest {
   reference: string;
   status: "pending" | "completed" | "dismissed";
   created_at: string;
+  customer_confirmed_at: string | null;
+  receipt_number: string | null;
 }
 
 interface SubscriptionRow {
@@ -73,7 +75,9 @@ const AdminBilling = () => {
       ]);
       if (reqError) throw reqError;
       if (subError) throw subError;
-      const pending = (requests ?? []) as PaymentRequest[];
+      // Customers who say they've paid first, then cancellations, then the rest.
+      const rank = (r: PaymentRequest) => (r.customer_confirmed_at ? 0 : r.request_type === "cancel" ? 1 : 2);
+      const pending = ((requests ?? []) as PaymentRequest[]).sort((a, b) => rank(a) - rank(b));
       const subscriptions = (subs ?? []) as SubscriptionRow[];
       const profiles = await fetchProfiles([
         ...new Set([...pending.map((r) => r.user_id), ...subscriptions.map((s) => s.user_id)]),
@@ -102,7 +106,11 @@ const AdminBilling = () => {
     run(req.id, async () => {
       const { error } = await db.rpc("activate_subscription_from_request", { p_request_id: req.id });
       if (error) throw error;
-    }, `${tierName(req.tier)} plan activated`);
+      // Let the customer know. Best-effort: the plan is already active.
+      await supabase.functions
+        .invoke("subscription-billing", { body: { action: "activated", requestId: req.id } })
+        .catch((err) => console.error("Activation email failed:", err));
+    }, `${tierName(req.tier)} plan activated. We've emailed the customer.`);
 
   const processCancel = (req: PaymentRequest) =>
     run(req.id, async () => {
@@ -139,8 +147,8 @@ const AdminBilling = () => {
           <div>
             <CardTitle>Pending Payments &amp; Requests</CardTitle>
             <CardDescription>
-              Find each payment in CPACharge by its reference, then activate the plan here.
-              Only activate once the payment has gone through.
+              Customers who say they've paid are listed first, and you get an email for each one.
+              Find the payment in CPACharge by its reference or receipt number, then click Payment received.
             </CardDescription>
           </div>
           <Button variant="outline" size="sm" asChild>
@@ -176,10 +184,24 @@ const AdminBilling = () => {
                       {req.request_type === "cancel" ? (
                         <Badge variant="secondary" className="bg-red-100 text-red-700">Cancel plan</Badge>
                       ) : (
-                        <span>{tierName(req.tier)} · {req.billing_cycle}</span>
+                        <div className="space-y-1">
+                          <div>{tierName(req.tier)} · {req.billing_cycle}</div>
+                          {req.customer_confirmed_at ? (
+                            <Badge variant="secondary" className="bg-green-100 text-green-700">
+                              Says paid {format(new Date(req.customer_confirmed_at), "MMM d, h:mm a")}
+                            </Badge>
+                          ) : (
+                            <Badge variant="secondary" className="bg-gray-100 text-gray-600">Payment page opened</Badge>
+                          )}
+                        </div>
                       )}
                     </TableCell>
-                    <TableCell className="font-mono text-xs">{req.reference}</TableCell>
+                    <TableCell className="font-mono text-xs">
+                      {req.reference}
+                      {req.receipt_number && (
+                        <div className="mt-1 font-sans text-muted-foreground">Receipt #: {req.receipt_number}</div>
+                      )}
+                    </TableCell>
                     <TableCell className="text-right">{req.amount != null ? `$${Number(req.amount).toFixed(2)}` : "—"}</TableCell>
                     <TableCell className="text-right whitespace-nowrap space-x-2">
                       {req.request_type === "payment" ? (

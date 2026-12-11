@@ -70,3 +70,6 @@ verify_jwt = true
 # JWT, and verify it themselves (supabase/functions/_shared/partnerAuth.ts).
 [functions.partner-sso]
 verify_jwt = false
+
+[functions.subscription-billing]
+verify_jwt = false

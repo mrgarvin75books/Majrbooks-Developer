@@ -20,7 +20,10 @@ export type TemplateKey =
   | "signup_staff"
   | "signup_owner"
   | "password_reset"
-  | "password_changed";
+  | "password_changed"
+  | "subscription_payment_submitted"
+  | "subscription_activated"
+  | "subscription_renewal_reminder";
 
 export const TEMPLATE_KEYS: TemplateKey[] = [
   "client_invitation",
@@ -30,6 +33,9 @@ export const TEMPLATE_KEYS: TemplateKey[] = [
   "signup_owner",
   "password_reset",
   "password_changed",
+  "subscription_payment_submitted",
+  "subscription_activated",
+  "subscription_renewal_reminder",
 ];
 
 export const EDITABLE_FIELDS = [
@@ -47,7 +53,7 @@ export interface TemplateDefinition {
   key: TemplateKey;
   name: string;
   description: string;
-  audience: "Client" | "Staff" | "Account owner" | "All users";
+  audience: "Client" | "Staff" | "Account owner" | "All users" | "Administrator";
   trigger: string;
   /** Small label above the heading. */
   eyebrow: string;
@@ -422,6 +428,125 @@ export const TEMPLATES: Record<TemplateKey, TemplateDefinition> = {
       first_name: "Jordan",
       email: "jordan.ellis@example.com",
       change_time: "November 25, 2026 at 10:42 AM ET",
+    },
+  },
+
+  subscription_payment_submitted: {
+    key: "subscription_payment_submitted",
+    name: "Subscription Payment Submitted (to admin)",
+    description: "Tells the billing admin that a customer says they paid for a plan on the CPACharge page.",
+    audience: "Administrator",
+    trigger: "Customer clicks \"I've paid\" after paying on CPACharge",
+    eyebrow: "Subscription Billing",
+    ctaUrlVar: "billing_url",
+    details: [
+      { label: "Customer", value: "{{customer_name}} ({{customer_email}})" },
+      { label: "Plan", value: "{{plan_name}}" },
+      { label: "Amount", value: "{{amount}}" },
+      { label: "Reference", value: "{{reference}}" },
+      { label: "CPACharge receipt #", value: "{{receipt_number}}" },
+    ],
+    notice: {
+      tone: "info",
+      title: "Before you activate",
+      text: "Find this payment in CPACharge by its reference and make sure it went through, then click Payment received.",
+    },
+    reason: "You received this email because you handle MAJR Books subscription billing.",
+    variables: ["customer_name", "customer_email", "plan_name", "amount", "reference", "receipt_number", "billing_url"],
+    resendable: true,
+    defaults: {
+      subject: "Payment to confirm: {{plan_name}} for {{customer_name}}",
+      preheader: "{{customer_name}} says they paid {{amount}} on CPACharge. Reference {{reference}}.",
+      heading: "A subscription payment is waiting for you",
+      body:
+        "**{{customer_name}}** says they paid **{{amount}}** for the **{{plan_name}}** plan on your CPACharge page.\n\n" +
+        "Their plan turns on as soon as you confirm the payment in MAJR Books.",
+      secondary_body: "",
+      cta_label: "Review in Admin Billing",
+    },
+    sample: {
+      customer_name: "Rivera Consulting LLC",
+      customer_email: "morgan@example.com",
+      plan_name: "Professional (monthly)",
+      amount: "$37.00",
+      reference: "MAJR-PRO-MONTHLY-1A2B3C4D",
+      receipt_number: "Not given",
+      billing_url: "https://majrbooks.com/admin?tab=billing",
+    },
+  },
+
+  subscription_activated: {
+    key: "subscription_activated",
+    name: "Subscription Activated",
+    description: "Confirms to the customer that their payment was received and their plan is active.",
+    audience: "Account owner",
+    trigger: "Admin clicks Payment received in Admin > Billing",
+    eyebrow: "Subscription Confirmed",
+    ctaUrlVar: "settings_url",
+    details: [
+      { label: "Plan", value: "{{plan_name}}" },
+      { label: "Amount paid", value: "{{amount}}" },
+      { label: "Paid through", value: "{{paid_through}}" },
+      { label: "Reference", value: "{{reference}}" },
+    ],
+    reason: "You received this email because you paid for a MAJR Books subscription.",
+    variables: ["first_name", "plan_name", "amount", "paid_through", "reference", "settings_url"],
+    resendable: true,
+    defaults: {
+      subject: "Your MAJR Books {{plan_name}} plan is active",
+      preheader: "Thanks for your payment. You're all set through {{paid_through}}.",
+      heading: "You're all set, {{first_name}}!",
+      body:
+        "Hi {{first_name}},\n\n" +
+        "We've received your payment of **{{amount}}**, and your **{{plan_name}}** plan is now active through **{{paid_through}}**.",
+      secondary_body:
+        "We'll email you before your plan is due for renewal. You can renew early at any time from Settings; the new period is added on, so you never lose days.",
+      cta_label: "View My Subscription",
+    },
+    sample: {
+      first_name: "Morgan",
+      plan_name: "Professional (monthly)",
+      amount: "$37.00",
+      paid_through: "January 11, 2027",
+      reference: "MAJR-PRO-MONTHLY-1A2B3C4D",
+      settings_url: "https://majrbooks.com/settings",
+    },
+  },
+
+  subscription_renewal_reminder: {
+    key: "subscription_renewal_reminder",
+    name: "Subscription Renewal Reminder",
+    description: "Reminds the customer to pay for their next period, 7 days before, 1 day before, and when the plan runs out.",
+    audience: "Account owner",
+    trigger: "Daily scheduled check of plans that are about to run out",
+    eyebrow: "Renewal Reminder",
+    ctaUrlVar: "renew_url",
+    details: [
+      { label: "Plan", value: "{{plan_name}}" },
+      { label: "Amount due", value: "{{amount}}" },
+      { label: "Paid through", value: "{{paid_through}}" },
+    ],
+    reason: "You received this email because your MAJR Books subscription is due for renewal.",
+    variables: ["first_name", "plan_name", "amount", "paid_through", "when", "renew_url"],
+    resendable: true,
+    defaults: {
+      subject: "Your MAJR Books plan {{when}}",
+      preheader: "Renew your {{plan_name}} plan in one click to keep access to your books.",
+      heading: "Time to renew, {{first_name}}",
+      body:
+        "Hi {{first_name}},\n\n" +
+        "Your **{{plan_name}}** plan {{when}}. Renew now to keep uninterrupted access to your books, invoices, and reports.",
+      secondary_body:
+        "Click the button below, sign in if asked, and choose **Pay Next Period** or **Renew**. Our secure CPACharge payment page opens with the amount already filled in.",
+      cta_label: "Renew My Plan",
+    },
+    sample: {
+      first_name: "Morgan",
+      plan_name: "Professional (monthly)",
+      amount: "$37.00",
+      paid_through: "December 18, 2026",
+      when: "runs out on December 18, 2026",
+      renew_url: "https://majrbooks.com/settings",
     },
   },
 };

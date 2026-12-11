@@ -134,9 +134,6 @@ const FirmSubscriptions = () => {
     setCheckoutLoading(true);
     try {
       await startPlanPayment(plan.tier, "monthly");
-      toast.success("Complete your payment in the CPACharge tab", {
-        description: "Your plan turns on as soon as we confirm the payment, usually within one business day.",
-      });
     } catch (error: any) {
       toast.error(error.message || "Failed to start checkout");
     } finally {

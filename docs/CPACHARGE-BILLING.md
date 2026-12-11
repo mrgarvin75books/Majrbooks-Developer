@@ -49,9 +49,54 @@ Prices come from `src/lib/subscriptionTiers.ts`:
    can add one in the Supabase table editor (`tier`, `billing_cycle`,
    `current_period_end`).
 
-## Return page
+## No help needed from 8am
 
-After paying, customers can be sent back to
-`https://majrbooks.com/billing/payment-complete`. It thanks them and explains
-that the plan turns on once the payment is confirmed. CPACharge has no setting
-for this: 8am Support has to turn the redirect on.
+CPACharge can't send customers back to the app, notify it of payments, or
+charge on a schedule without 8am Support. The app works around all three:
+
+- **Coming back after paying.** The payment page opens in a new tab and the app
+  stays open with a "Finish your payment" box. The customer pays, returns to
+  the app tab, and clicks **I've paid**. They can add the CPACharge receipt
+  number. Settings shows the same reminder for any payment still waiting.
+- **Knowing someone paid.** "I've paid" emails the billing admin
+  (`subscription_payment_submitted`) and moves the request to the top of
+  Admin → Billing with a "Says paid" badge.
+- **Telling the customer.** Clicking **Payment received** emails them that their
+  plan is active (`subscription_activated`). Settings also refreshes on its own
+  every minute while a payment is waiting.
+- **Renewals.** A daily job emails a one-click renewal link 7 days before, 1 day
+  before, and the day a plan runs out (`subscription_renewal_reminder`).
+
+All three emails can be reworded or switched off under Admin → Email
+Notifications.
+
+`/billing/payment-complete` is a thank-you page that can be used as a
+redirect if 8am ever turns one on. Nothing depends on it.
+
+## Extra setup for the emails and reminders
+
+1. Deploy the `subscription-billing` function and run the migration
+   `20261211100000_cpacharge_payment_confirmation.sql`.
+2. Optional secret `BILLING_NOTIFY_EMAILS`: who gets "customer says they paid"
+   emails, comma-separated. Without it they go to `SUPPORT_EMAIL`
+   (support@prm3tax.com by default).
+3. Schedule it once a day, the same way as `check-overdue-invoices`. It needs the
+   `x-cron-secret` header and this body:
+
+   ```json
+   { "action": "reminders" }
+   ```
+
+   With pg_cron, in the SQL editor (fill in the project ref and secret):
+
+   ```sql
+   select cron.schedule(
+     'subscription-renewal-reminders',
+     '0 14 * * *',
+     $$ select net.http_post(
+          url := 'https://<project-ref>.supabase.co/functions/v1/subscription-billing',
+          headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-secret', '<CRON_SECRET>'),
+          body := '{"action":"reminders"}'::jsonb
+        ) $$
+   );
+   ```

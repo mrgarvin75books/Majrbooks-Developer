@@ -109,6 +109,7 @@ import ClientDocuments from "./pages/ClientDocuments";
 import Training from "./pages/Training";
 import Messages from "./pages/Messages";
 import PaymentComplete from "./pages/billing/PaymentComplete";
+import PaymentPendingDialog from "./components/billing/PaymentPendingDialog";
 
 const queryClient = new QueryClient();
 
@@ -244,6 +245,7 @@ const App = () => (
 
             <Route path="*" element={<NotFound />} />
           </Routes>
+          <PaymentPendingDialog />
         </AuthProvider>
       </BrowserRouter>
     </TooltipProvider>

@@ -14,11 +14,33 @@ import { Badge } from "@/components/ui/badge";
 import { getPlanPrice, isPaidTier, SUBSCRIPTION_TIERS } from "@/lib/subscriptionTiers";
 import { format } from "date-fns";
 import { usePlanCheckout } from "@/hooks/usePlanCheckout";
+import { announcePendingPayment, fetchPendingPayment, PAYMENT_STARTED_EVENT, PendingPayment } from "@/lib/cpacharge";
 
 const Settings = () => {
   const { user, subscriptionTier, subscribed, isTrial, subscriptionEnd, trialDaysRemaining, canCancel, isAdmin, billingCycle, isCanceled, expiredTier, expiredBillingCycle, checkSubscription } = useAuth();
   const { choosePlan, cancel, checkoutLoading, cancelLoading } = usePlanCheckout();
   const paidTier = isPaidTier(subscriptionTier) ? subscriptionTier : null;
+  const [pendingPayment, setPendingPayment] = useState<PendingPayment | null>(null);
+
+  // A payment waiting for confirmation: show it, and keep checking so the
+  // plan appears here as soon as it is approved.
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    const load = () => fetchPendingPayment().then((p) => !cancelled && setPendingPayment(p));
+    load();
+    window.addEventListener(PAYMENT_STARTED_EVENT, load);
+    const timer = window.setInterval(() => {
+      load();
+      checkSubscription();
+    }, 60_000);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(PAYMENT_STARTED_EVENT, load);
+      window.clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
   const { toast } = useToast();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -417,6 +439,26 @@ const Settings = () => {
                 </span>
               )}
             </div>
+
+            {pendingPayment && !isAdmin && (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm dark:border-amber-800 dark:bg-amber-900/20">
+                <p className="font-medium text-amber-900 dark:text-amber-100">
+                  {pendingPayment.confirmed
+                    ? `We're confirming your $${pendingPayment.amount.toFixed(2)} payment for the ${SUBSCRIPTION_TIERS[pendingPayment.tier].name} plan.`
+                    : `Your $${pendingPayment.amount.toFixed(2)} payment for the ${SUBSCRIPTION_TIERS[pendingPayment.tier].name} plan hasn't been confirmed yet.`}
+                </p>
+                <p className="mt-1 text-amber-800 dark:text-amber-200">
+                  {pendingPayment.confirmed
+                    ? "It usually takes up to one business day. This page updates on its own, and we'll email you when it's active."
+                    : "If you've already paid on CPACharge, let us know so we can turn your plan on."}
+                </p>
+                {!pendingPayment.confirmed && (
+                  <Button size="sm" className="mt-3" onClick={() => announcePendingPayment(pendingPayment)}>
+                    I've paid / finish payment
+                  </Button>
+                )}
+              </div>
+            )}
 
             {/* Action Buttons */}
             <div className="flex flex-wrap gap-3">
