@@ -17,7 +17,11 @@
 // (see _shared/proSession.ts). There is no firm id, so the firm is the active
 // partner_links row whose owner the user is, or is an active team member of.
 //
-// Never creates accounts. Never returns the service-role key or any secret.
+// Accounts: if the person has no MAJR Books account yet and the firm opted in
+// (partner_links.auto_provision_domains contains their email domain), one is
+// created and added to the firm as an active team member
+// (_shared/partnerProvision.ts). Otherwise no account is ever created.
+// Never returns the service-role key or any secret.
 
 import { type SupabaseClient, type User } from "https://esm.sh/@supabase/supabase-js@2";
 import { getScopeOwnerId, serviceClient } from "../_shared/security.ts";
@@ -28,12 +32,14 @@ import {
   partnerAudit,
   partnerErrorBody,
   type ActiveLink,
+  LINK_COLUMNS,
   type PartnerSecrets,
   readPartnerSecrets,
   requireActiveLink,
   verifyPartnerToken,
 } from "../_shared/partnerAuth.ts";
 import { type ProConfig, readProConfig, verifyProSession } from "../_shared/proSession.ts";
+import { canProvision, provisionStaff } from "../_shared/partnerProvision.ts";
 
 // Browser callers: only MAJR Books' own web origins.
 function allowedOrigins(): string[] {
@@ -99,23 +105,63 @@ async function resolveUser(admin: SupabaseClient, ownerId: string, email: string
   throw new PartnerError("not_authorized", `no MAJR Books user for ${email} in firm ${ownerId}`);
 }
 
+/**
+ * The firm user: their existing account, or (if the firm opted in) a new one.
+ * A concurrent first sign-in may create the account between our lookup and
+ * createUser; then the lookup is simply repeated.
+ */
+async function resolveOrProvision(
+  admin: SupabaseClient,
+  link: ActiveLink,
+  email: string,
+  fullName: string | undefined,
+  details: Record<string, unknown>,
+): Promise<User> {
+  try {
+    return await resolveUser(admin, link.books_user_id, email);
+  } catch (e) {
+    if (!(e instanceof PartnerError) || !canProvision(link, email)) throw e;
+  }
+  try {
+    const user = await provisionStaff(admin, link, email, fullName);
+    details.account_created = true;
+    return user;
+  } catch (e) {
+    if (!(e instanceof PartnerError)) throw e;
+    return await resolveUser(admin, link.books_user_id, email).catch(() => {
+      throw e;
+    });
+  }
+}
+
 /** Option B: the active firm this user belongs to (owner or active team member). */
-async function linkForUser(admin: SupabaseClient, email: string): Promise<{ link: ActiveLink; user: User }> {
+async function linkForUser(
+  admin: SupabaseClient,
+  email: string,
+  fullName: string | undefined,
+  details: Record<string, unknown>,
+): Promise<{ link: ActiveLink; user: User }> {
   const { data: links, error } = await admin
     .from("partner_links")
-    .select("partner_firm_id, books_user_id, is_active")
+    .select(LINK_COLUMNS)
     .eq("is_active", true);
   if (error) throw new Error(`partner_links lookup failed: ${error.message}`);
 
+  const active = (links ?? []) as ActiveLink[];
   const matches: { link: ActiveLink; user: User }[] = [];
-  for (const link of (links ?? []) as ActiveLink[]) {
+  for (const link of active) {
     try {
       matches.push({ link, user: await resolveUser(admin, link.books_user_id, email) });
     } catch (e) {
       if (!(e instanceof PartnerError)) throw e;
     }
   }
-  if (matches.length === 0) throw new PartnerError("not_authorized", `no linked MAJR Books user for ${email}`);
+  if (matches.length === 0) {
+    // No account yet: create one only if exactly one firm takes this email domain.
+    const takers = active.filter((l) => canProvision(l, email));
+    if (takers.length !== 1) throw new PartnerError("not_authorized", `no linked MAJR Books user for ${email}`);
+    return { link: takers[0], user: await resolveOrProvision(admin, takers[0], email, fullName, details) };
+  }
   // The firm whose books this user actually works in.
   const scopeOwner = await getScopeOwnerId(admin, matches[0].user.id);
   const match = matches.find((m) => m.link.books_user_id === scopeOwner);
@@ -155,7 +201,7 @@ export async function handle(
       method = "majr_pro_session";
       const proUser = await verifyProSession(body.pro_access_token, pro, fetchFn);
       email = proUser.email;
-      ({ link, user } = await linkForUser(admin, email));
+      ({ link, user } = await linkForUser(admin, email, proUser.fullName, details));
       ownerForAudit = link.books_user_id;
       firmForAudit = link.partner_firm_id;
       details.pro_user_id = proUser.id;
@@ -169,8 +215,8 @@ export async function handle(
       await consumeJti(admin, claims, "sso");
       link = await requireActiveLink(admin, claims.firm);
       ownerForAudit = link.books_user_id;
-      user = await resolveUser(admin, link.books_user_id, email);
       details.jti = claims.jti;
+      user = await resolveOrProvision(admin, link, email, undefined, details);
     }
 
     if (isBanned(user)) throw new PartnerError("not_authorized", `user ${user.id} is banned`);

@@ -53,7 +53,7 @@ Most of this document covers Option A. Option B is covered wherever it behaves d
    - a team member whom that owner has invited in MAJR Books **and** who has accepted the invite, with the same email address.
 
    Everyone else gets `not_authorized`. MAJR Pro's "every staff role has bookkeeping access" grants nothing in MAJR Books.
-5. **No bulk onboarding, no just-in-time provisioning, no role mapping and no staging environment exist** **[Not implemented]**. See §5, §9 and §12.
+5. **No bulk onboarding, no role mapping and no staging environment exist** **[Not implemented]**. See §5, §9 and §12. Just-in-time accounts were added later; see the §5 update.
 
 ---
 
@@ -231,6 +231,12 @@ Implemented in `handler.ts:80-100` (`resolveUser`):
      - `team_members.email` matches `sub`;
      - **and** the member's own `auth.users.email` also matches `sub` (`:85-97`). Someone invited as one email who logs in with another is refused.
 - Banned accounts are refused (`handler.ts:74-77`, `:176`).
+> **Update 2026-12-11: accounts on first sign-in (opt-in per firm).** If `partner_links.auto_provision_domains` contains the person's email domain, `partner-sso` creates their MAJR Books account on their first sign-in, with no invite and no sign-up. It adds the account to the firm as an active team member with `auto_provision_role` (`employee` by default, or `accountant`; never admin), using the standard module access for that role. See `_shared/partnerProvision.ts` and migration `20261211100000_partner_auto_provision.sql`.
+> - A pending invite for the same email is completed instead.
+> - An email that already has a MAJR Books account elsewhere (another firm, a client, or a member whose login email differs) is never attached: `not_authorized`.
+> - With Option B, an account is created only if exactly one active firm takes that domain.
+> - Firms without the column set keep the behaviour described below.
+
 - **No just-in-time provisioning.** "Never creates accounts" (`handler.ts:20`). The only Auth admin calls are `getUserById` and `generateLink({type:"magiclink"})`. For an existing user, `generateLink` sends no email and creates no user.
 - A pending invite (`user_id IS NULL`) gives `not_authorized`. This is covered by a test: `handler_test.ts:129`.
 
