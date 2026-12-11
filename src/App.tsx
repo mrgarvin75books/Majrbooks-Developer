@@ -108,6 +108,7 @@ import ClientSupport from "./pages/ClientSupport";
 import ClientDocuments from "./pages/ClientDocuments";
 import Training from "./pages/Training";
 import Messages from "./pages/Messages";
+import PaymentComplete from "./pages/billing/PaymentComplete";
 
 const queryClient = new QueryClient();
 
@@ -126,6 +127,7 @@ const App = () => (
             <Route path="/accept-invite" element={<AcceptInvite />} />
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/sso" element={<PartnerSso />} />
+            <Route path="/billing/payment-complete" element={<PaymentComplete />} />
 
             {/* ── Client-only routes ── */}
             <Route element={<ClientRouteGuard requireClient />}>

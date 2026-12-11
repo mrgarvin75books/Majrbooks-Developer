@@ -48,3 +48,10 @@ Prices come from `src/lib/subscriptionTiers.ts`:
    their Stripe subscription is canceled, or they will lose access. An admin
    can add one in the Supabase table editor (`tier`, `billing_cycle`,
    `current_period_end`).
+
+## Return page
+
+After paying, customers can be sent back to
+`https://majrbooks.com/billing/payment-complete`. It thanks them and explains
+that the plan turns on once the payment is confirmed. CPACharge has no setting
+for this: 8am Support has to turn the redirect on.
