@@ -178,6 +178,7 @@ The handshake runs **only** when two things are both true (`PartnerSso.tsx:117`,
 **Allowed parent origins:**
 - Variable: `VITE_PARTNER_ORIGINS`, a comma-separated list of exact origins (scheme + host, no trailing slash).
 - Value: production currently uses the built-in default `https://www.majrpro.com,https://majrpro.com` **[Verified in prod]**.
+- **Pending change (branch `claude/hopeful-pascal-beoru7`, not yet deployed):** at MAJR Pro's request (2026-12-11), the default and `frame-ancestors` become `https://www.majrpro.com` and `http://localhost:3002`. The bare domain is dropped because it 308-redirects to `www`. `localhost:3002` is MAJR Pro's local dev server and is **temporary**: remove it at go-live.
 - If MAJR Pro serves the frame from any other origin, MAJR Books must add it in two places, followed by a Vercel rebuild:
   - `VITE_PARTNER_ORIGINS` in Vercel;
   - `frame-ancestors` in `vercel.json`.
