@@ -31,6 +31,7 @@ const adminNavItems = [
     section: "User Management",
     items: [
       { path: "/admin?tab=users", label: "All Users", icon: Users },
+      { path: "/admin?tab=billing", label: "Subscription Billing", icon: CreditCard },
       { path: "/user-permissions", label: "Roles & Permissions", icon: Key },
       { path: "/team", label: "Team Members", icon: Users },
     ],

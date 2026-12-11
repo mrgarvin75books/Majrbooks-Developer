@@ -35,13 +35,14 @@ import AdminUserManagement from "@/components/admin/AdminUserManagement";
 import AdminSystemSettings from "@/components/admin/AdminSystemSettings";
 import AdminSecuritySettings from "@/components/admin/AdminSecuritySettings";
 import AdminEmailNotifications from "@/components/admin/AdminEmailNotifications";
+import AdminBilling from "@/components/admin/AdminBilling";
 
 const AdminDashboard = () => {
   const { user, isAdmin, signOut } = useAuth();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [lastActivity, setLastActivity] = useState(Date.now());
-  const VALID_TABS = ["overview", "users", "emails", "security", "audit", "system"];
+  const VALID_TABS = ["overview", "users", "billing", "emails", "security", "audit", "system"];
   const [activeTab, setActiveTab] = useState(() => {
     const t = searchParams.get("tab");
     return VALID_TABS.includes(t ?? "") ? t! : "overview";
@@ -245,9 +246,10 @@ const AdminDashboard = () => {
 
         {/* Main Content Tabs */}
         <Tabs defaultValue="overview" className="space-y-4" value={activeTab} onValueChange={handleTabChange}>
-          <TabsList className="grid grid-cols-3 sm:grid-cols-6 h-auto sm:h-10 w-full max-w-3xl">
+          <TabsList className="grid grid-cols-4 sm:grid-cols-7 h-auto sm:h-10 w-full max-w-4xl">
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="users">Users</TabsTrigger>
+            <TabsTrigger value="billing">Billing</TabsTrigger>
             <TabsTrigger value="emails">Emails</TabsTrigger>
             <TabsTrigger value="security">Security</TabsTrigger>
             <TabsTrigger value="audit">Audit Log</TabsTrigger>
@@ -344,6 +346,10 @@ const AdminDashboard = () => {
 
           <TabsContent value="users">
             <AdminUserManagement onBackToOverview={handleBackToOverview} />
+          </TabsContent>
+
+          <TabsContent value="billing">
+            <AdminBilling />
           </TabsContent>
 
           <TabsContent value="emails">

@@ -11,15 +11,17 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2, User, Building2, Mail, Image, Hash, MapPin, Phone, CreditCard, Clock, CheckCircle2, AlertTriangle, ExternalLink } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { SUBSCRIPTION_TIERS } from "@/lib/subscriptionTiers";
+import { getPlanPrice, isPaidTier, SUBSCRIPTION_TIERS } from "@/lib/subscriptionTiers";
 import { format } from "date-fns";
+import { usePlanCheckout } from "@/hooks/usePlanCheckout";
 
 const Settings = () => {
-  const { user, subscriptionTier, subscribed, isTrial, isStripeTrial, subscriptionEnd, trialDaysRemaining, canCancel, openCustomerPortal, isAdmin } = useAuth();
+  const { user, subscriptionTier, subscribed, isTrial, subscriptionEnd, trialDaysRemaining, canCancel, isAdmin, billingCycle, isCanceled, expiredTier, expiredBillingCycle, checkSubscription } = useAuth();
+  const { choosePlan, cancel, checkoutLoading, cancelLoading } = usePlanCheckout();
+  const paidTier = isPaidTier(subscriptionTier) ? subscriptionTier : null;
   const { toast } = useToast();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [portalLoading, setPortalLoading] = useState(false);
   
   const [formData, setFormData] = useState({
     full_name: "",
@@ -356,7 +358,7 @@ const Settings = () => {
               <div className="flex items-center gap-3">
                 {isAdmin ? (
                   <CheckCircle2 className="h-8 w-8 text-green-500" />
-                ) : isTrial || isStripeTrial ? (
+                ) : isTrial ? (
                   <Clock className="h-8 w-8 text-amber-500" />
                 ) : subscribed ? (
                   <CheckCircle2 className="h-8 w-8 text-green-500" />
@@ -370,19 +372,19 @@ const Settings = () => {
                         ? "Admin Access"
                         : subscriptionTier && subscriptionTier !== 'trial'
                           ? SUBSCRIPTION_TIERS[subscriptionTier]?.name
-                          : isTrial || isStripeTrial
+                          : isTrial
                             ? "Free Trial"
                             : "No Active Plan"
                       }
                     </span>
-                    {(isTrial || isStripeTrial) && !isAdmin && (
+                    {(isTrial) && !isAdmin && (
                       <Badge variant="secondary" className="bg-amber-100 text-amber-700">
                         Trial
                       </Badge>
                     )}
-                    {subscribed && !isTrial && !isStripeTrial && !isAdmin && (
-                      <Badge variant="secondary" className="bg-green-100 text-green-700">
-                        Active
+                    {subscribed && !isTrial && !isAdmin && (
+                      <Badge variant="secondary" className={isCanceled ? "bg-gray-100 text-gray-700" : "bg-green-100 text-green-700"}>
+                        {isCanceled ? "Canceled" : "Active"}
                       </Badge>
                     )}
                     {isAdmin && (
@@ -393,93 +395,89 @@ const Settings = () => {
                   </div>
                   {subscriptionEnd && !isAdmin && (
                     <p className="text-sm text-muted-foreground">
-                      {isTrial || isStripeTrial 
+                      {isTrial 
                         ? `Trial ends: ${format(new Date(subscriptionEnd), "MMMM d, yyyy")} (${trialDaysRemaining} days left)`
-                        : `Renews: ${format(new Date(subscriptionEnd), "MMMM d, yyyy")}`
+                        : subscribed
+                          ? `${isCanceled ? "Access ends" : "Paid through"}: ${format(new Date(subscriptionEnd), "MMMM d, yyyy")}`
+                          : `Expired: ${format(new Date(subscriptionEnd), "MMMM d, yyyy")}`
                       }
                     </p>
                   )}
-                  {isStripeTrial && (
-                    <p className="text-sm text-green-600 mt-1">
-                      Card on file. Cancel anytime before trial ends.
-                    </p>
-                  )}
-                  {isTrial && !isStripeTrial && !isAdmin && (
+                  {isTrial && !isAdmin && (
                     <p className="text-sm text-blue-600 mt-1">
-                      No payment method on file yet.
+                      Choose a plan before your trial ends to keep access.
                     </p>
                   )}
                 </div>
               </div>
-              {!isAdmin && subscriptionTier && subscriptionTier !== 'trial' && (
+              {!isAdmin && paidTier && (
                 <span className="text-2xl font-bold">
-                  ${SUBSCRIPTION_TIERS[subscriptionTier]?.price}
-                  <span className="text-sm font-normal text-muted-foreground">/mo</span>
+                  ${getPlanPrice(paidTier, billingCycle ?? "monthly")}
+                  <span className="text-sm font-normal text-muted-foreground">{billingCycle === "yearly" ? "/yr" : "/mo"}</span>
                 </span>
               )}
             </div>
 
             {/* Action Buttons */}
             <div className="flex flex-wrap gap-3">
-              {/* Stripe Trial - Can cancel via portal */}
-              {isStripeTrial && (
-                <Button 
-                  variant="destructive" 
-                  onClick={async () => {
-                    setPortalLoading(true);
-                    try {
-                      await openCustomerPortal();
-                    } finally {
-                      setPortalLoading(false);
-                    }
-                  }}
-                  disabled={portalLoading}
-                >
-                  {portalLoading ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  ) : (
-                    <ExternalLink className="mr-2 h-4 w-4" />
-                  )}
-                  Cancel Free Trial
-                </Button>
-              )}
-              
-              {/* Active subscription - Manage via portal */}
-              {canCancel && !isStripeTrial && (
-                <Button 
-                  variant="outline" 
-                  onClick={async () => {
-                    setPortalLoading(true);
-                    try {
-                      await openCustomerPortal();
-                    } finally {
-                      setPortalLoading(false);
-                    }
-                  }}
-                  disabled={portalLoading}
-                >
-                  {portalLoading ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  ) : (
-                    <ExternalLink className="mr-2 h-4 w-4" />
-                  )}
-                  Manage Subscription
-                </Button>
-              )}
-              
-              {/* No active plan - Choose a plan */}
-              {!subscribed && !isTrial && !isStripeTrial && !isAdmin && (
-                <Button 
+              {/* Paid plan: pay the next period early (time is added on, never lost) */}
+              {paidTier && !isAdmin && (
+                <Button
                   variant="default"
+                  onClick={() => choosePlan(paidTier, billingCycle ?? "monthly")}
+                  disabled={checkoutLoading !== null}
+                >
+                  {checkoutLoading ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  ) : (
+                    <ExternalLink className="mr-2 h-4 w-4" />
+                  )}
+                  {isCanceled ? "Resume Plan" : "Pay Next Period"}
+                </Button>
+              )}
+
+              {/* Lapsed paid plan: renew the same plan in one click */}
+              {!subscribed && !isAdmin && expiredTier && (
+                <Button
+                  variant="default"
+                  onClick={() => choosePlan(expiredTier, expiredBillingCycle ?? "monthly")}
+                  disabled={checkoutLoading !== null}
+                >
+                  {checkoutLoading ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  ) : (
+                    <ExternalLink className="mr-2 h-4 w-4" />
+                  )}
+                  Renew {SUBSCRIPTION_TIERS[expiredTier].name}
+                </Button>
+              )}
+
+              {canCancel && (
+                <Button
+                  variant="outline"
+                  onClick={async () => {
+                    if (await cancel()) checkSubscription();
+                  }}
+                  disabled={cancelLoading}
+                >
+                  {cancelLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  Cancel Subscription
+                </Button>
+              )}
+
+              {/* No active plan - Choose a plan */}
+              {!subscribed && !isTrial && !isAdmin && (
+                <Button
+                  variant={expiredTier ? "outline" : "default"}
                   onClick={() => window.location.href = "/billing/firm-subscriptions"}
                 >
-                  Choose a Plan
+                  {expiredTier ? "Change Plan" : "Choose a Plan"}
                 </Button>
               )}
-              
+
               {/* Upgrade button for trial users */}
-              {(isTrial || isStripeTrial) && (
-                <Button 
+              {isTrial && (
+                <Button
                   variant="default"
                   onClick={() => window.location.href = "/billing/firm-subscriptions"}
                 >
@@ -488,15 +486,10 @@ const Settings = () => {
               )}
             </div>
 
-            {isStripeTrial && (
-              <p className="text-sm text-amber-600 bg-amber-50 p-3 rounded-lg">
-                Your free trial includes a payment method on file. Cancel before your trial ends to avoid being charged automatically.
-              </p>
-            )}
-            
-            {canCancel && !isStripeTrial && (
+            {paidTier && !isAdmin && (
               <p className="text-sm text-muted-foreground">
-                Use the Manage Subscription button to update payment methods, change plans, or cancel your subscription.
+                Payments are made through our secure CPACharge page with the amount filled in.
+                Paying before your period ends adds the time on, so you never lose days.
               </p>
             )}
           </CardContent>

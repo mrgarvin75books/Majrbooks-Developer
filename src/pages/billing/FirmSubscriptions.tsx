@@ -31,9 +31,9 @@ import { Building2, Users, CreditCard, Calendar, ArrowUp, ArrowDown, Download, S
 import { toast } from "sonner";
 import { Progress } from "@/components/ui/progress";
 import { useAuth } from "@/contexts/AuthContext";
-import { SUBSCRIPTION_TIERS } from "@/lib/subscriptionTiers";
+import { getPlanPrice, isPaidTier, SUBSCRIPTION_TIERS } from "@/lib/subscriptionTiers";
 import { format } from "date-fns";
-import { supabase } from "@/integrations/supabase/client";
+import { startPlanPayment } from "@/lib/cpacharge";
 
 interface FirmSubscription {
   id: string;
@@ -64,7 +64,7 @@ const plans = [
 const mockPaymentHistory: PaymentHistory[] = [];
 
 const FirmSubscriptions = () => {
-  const { user, subscriptionTier, subscribed, subscriptionEnd, isTrial, trialDaysRemaining } = useAuth();
+  const { user, subscriptionTier, subscribed, subscriptionEnd, isTrial, trialDaysRemaining, billingCycle } = useAuth();
   const [subscription, setSubscription] = useState<FirmSubscription | null>(null);
   const [paymentHistory, setPaymentHistory] = useState<PaymentHistory[]>([]);
   const [loading, setLoading] = useState(true);
@@ -107,8 +107,8 @@ const FirmSubscriptions = () => {
           id: "fs1",
           planName: tierConfig?.name || "Professional",
           status: "active",
-          billingCycle: "monthly",
-          price: tierConfig?.price || 27,
+          billingCycle: billingCycle ?? "monthly",
+          price: isPaidTier(subscriptionTier) ? getPlanPrice(subscriptionTier, billingCycle ?? "monthly") : tierConfig?.price || 27,
           seatCount: 3,
           maxSeats: 10,
           nextBillingDate: subscriptionEnd ? format(new Date(subscriptionEnd), "yyyy-MM-dd") : "",
@@ -120,7 +120,7 @@ const FirmSubscriptions = () => {
       setPaymentHistory(mockPaymentHistory);
       setLoading(false);
     }, 500);
-  }, [subscribed, isTrial, subscriptionTier, subscriptionEnd]);
+  }, [subscribed, isTrial, subscriptionTier, subscriptionEnd, billingCycle]);
 
   const handleUpgrade = async () => {
     if (!selectedPlan) {
@@ -131,24 +131,12 @@ const FirmSubscriptions = () => {
     const plan = plans.find(p => p.name === selectedPlan);
     if (!plan) { toast.error("Invalid plan selected"); return; }
 
-    const priceId = SUBSCRIPTION_TIERS[plan.tier].price_id;
-    if (!priceId || priceId.startsWith("price_") && priceId.length < 20) {
-      toast.error("This plan is not yet available for online checkout. Please contact support.");
-      return;
-    }
-
     setCheckoutLoading(true);
     try {
-      const { data, error } = await supabase.functions.invoke('create-checkout', {
-        body: { priceId, withTrial: false }
+      await startPlanPayment(plan.tier, "monthly");
+      toast.success("Complete your payment in the CPACharge tab", {
+        description: "Your plan turns on as soon as we confirm the payment, usually within one business day.",
       });
-
-      if (error) throw error;
-
-      if (data?.url) {
-        window.open(data.url, '_blank');
-        toast.success("Redirecting to checkout...");
-      }
     } catch (error: any) {
       toast.error(error.message || "Failed to start checkout");
     } finally {
@@ -492,7 +480,7 @@ const FirmSubscriptions = () => {
               
               <div className="p-3 rounded-lg bg-muted border">
                 <p className="text-sm text-muted-foreground">
-                  You will be redirected to our secure Stripe checkout to complete your payment. Cancel anytime from your account settings.
+                  You'll be taken to our secure CPACharge payment page with the amount filled in. Your plan turns on once we confirm your payment. Cancel anytime from your account settings.
                 </p>
               </div>
             </div>
