@@ -64,6 +64,7 @@ export function validateFileMeta(input: {
   if (typeof name !== "string" || name.trim() === "") invalid("file_name is required");
   if (name.length > MAX_NAME_LENGTH) invalid(`file_name must be at most ${MAX_NAME_LENGTH} characters`);
   if (/[\/\\]/.test(name)) invalid("file_name must not contain a path");
+  // deno-lint-ignore no-control-regex -- rejecting control characters is the point
   if (/[\u0000-\u001f\u007f]/.test(name)) invalid("file_name must not contain control characters");
 
   const safeName = sanitizeFileName(name.trim());
@@ -106,4 +107,29 @@ export function buildPartnerStoragePath(
     throw new Error("buildPartnerStoragePath needs a sanitized file name");
   }
   return [ownerId, clientId, PARTNER_FOLDER, `${nowMs}_${safeName}`].join("/");
+}
+
+export interface StoredObject {
+  size: number | null;
+  mimetype: string | null;
+}
+
+/**
+ * Looks up one object in the client-documents bucket by its full path.
+ * Returns null when it isn't there (yet).
+ */
+export async function findStoredObject(
+  // deno-lint-ignore no-explicit-any
+  admin: { storage: { from: (bucket: string) => any } },
+  path: string,
+): Promise<StoredObject | null> {
+  const slash = path.lastIndexOf("/");
+  const folder = path.slice(0, slash);
+  const name = path.slice(slash + 1);
+  const { data, error } = await admin.storage.from(PARTNER_BUCKET).list(folder, { search: name, limit: 100 });
+  if (error) throw new Error(`storage list failed: ${error.message}`);
+  const entry = (data ?? []).find((o: { name: string; id: string | null }) => o.name === name && o.id !== null);
+  if (!entry) return null;
+  const meta = (entry.metadata ?? {}) as { size?: number; mimetype?: string };
+  return { size: typeof meta.size === "number" ? meta.size : null, mimetype: meta.mimetype ?? null };
 }

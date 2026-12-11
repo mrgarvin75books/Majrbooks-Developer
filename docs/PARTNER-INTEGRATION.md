@@ -3,6 +3,8 @@
 For the MAJR Pro team, in answer to *"MAJR Books · Integration Request (draft for review)"*.
 Status 2026-12-10: database live in production; SSO built and tested on a branch, **not yet deployed**; document endpoints designed, not built.
 
+> **Action needed now (found 2026-12-10):** MAJR Pro's Bookkeeping frame loads **`https://majrbooks.vercel.app/dashboard`**. That is an old copy of MAJR Books, on a hosting account and database (`nwagunmqojlcxgmgyfdo`) that MAJR Books no longer uses or controls, so staff see out-of-date data there. Please change the frame to **`https://majrbooks.com/dashboard`**, and use **`https://majrbooks.com/sso#t=<token>`** for single sign-on. The sign-in endpoint only accepts requests from majrbooks.com.
+
 **Short answer: yes, the approach is accepted.** Your four pieces are what we built, with the table and the `external_ref` column + index exactly as you proposed. Five details differ from your draft (§2). Each is small, but your side needs to know about them.
 
 ---
@@ -66,7 +68,30 @@ The page removes the token from the address bar immediately, signs in, and goes 
 | Books → Pro | `{type: "majr-books:signed-in"}` | Sign-in succeeded |
 | Books → Pro | `{type: "majr-books:open-new-tab"}` | User pressed "Open in a new tab": mint a **new** token and `window.open("https://majrbooks.com/sso#t=" + token)` |
 
-### Errors the user can see (and the codes behind them)
+### Option B: sign in with the existing MAJR Pro login (no shared secret)
+If generating a token on your server isn't possible, MAJR Books can instead check the user's **current MAJR Pro login** with your own Supabase Auth.
+Set the frame to `https://majrbooks.com/sso` (nothing after it) and add this to the page that shows the frame, using your existing Supabase client:
+
+```js
+window.addEventListener("message", async (event) => {
+  if (!["https://majrbooks.com", "https://www.majrbooks.com"].includes(event.origin)) return;
+  if (event.data?.type !== "majr-books:sso-ready") return;
+  const { data } = await supabase.auth.getSession();
+  if (data.session) {
+    event.source.postMessage({ type: "majr-pro:session", access_token: data.session.access_token }, event.origin);
+  }
+});
+```
+
+How we handle it:
+- `/sso` asks only `https://www.majrpro.com` / `https://majrpro.com` for it, and accepts an answer only from them.
+- The access token goes **only** by postMessage, never in a URL. We use it for one call, `GET <your Supabase>/auth/v1/user` with your publishable key, and never store or log it.
+- We sign in **only** a MAJR Books account with the same (confirmed) email, as the owner or an active team member of a firm switched on in MAJR Books. No accounts are created.
+
+Please confirm two public values to us: your Supabase project URL and your publishable (anon) key.
+Trade-off for you: for that one check, MAJR Books receives a MAJR Pro access token (valid up to about an hour). Option A avoids that.
+
+
 `expired_token`, `token_already_used` → "close and reopen Bookkeeping" · `integration_disabled` → firm switched off · `not_authorized` → no MAJR Books user with that email in the firm · `invalid_token`, `integration_not_configured`. Every error screen also offers normal email sign-in.
 
 ### Switching a firm off
@@ -74,31 +99,62 @@ Setting `partner_links.is_active = false` stops new sign-ins and transfers immed
 
 ---
 
-## 4. Document endpoints (designed; not built yet; may still change in detail)
+## 4. Document endpoints (built; not live until we deploy them)
 
-Server-to-server only. `POST https://wtroounrwpbanemprwwp.supabase.co/functions/v1/<name>` with `Authorization: Bearer <token with aud "majr-books-api", no sub needed>`. Every call needs a **fresh** token.
+Server-to-server only, from your server, never from the browser (they send no CORS headers). `POST https://wtroounrwpbanemprwwp.supabase.co/functions/v1/<name>`, `Content-Type: application/json`, `Authorization: Bearer <token>`.
+The token is the same HS256 format as for sign-in, with `aud: "majr-books-api"` and no `sub`. **Every call needs a fresh token** (each `jti` works once).
+All answers are JSON with `Cache-Control: no-store`. Errors are `{ "error": "<code>", "message": "..." }`:
+
+| HTTP | `error` | Meaning |
+|---|---|---|
+| 400 | `invalid_request` | A field is missing or invalid (the message names it) |
+| 401 | `invalid_token` / `expired_token` / `token_already_used` | Mint a new token |
+| 403 | `integration_disabled` | The firm is unknown or switched off on our side |
+| 404 | `not_found` | No such client or transfer **for this firm** |
+| 409 | `conflict` | The reference or idempotency key already belongs to something else |
+| 429 | `too_many_attempts` | 5 upload links for one document; contact us |
+| 503 | `integration_not_configured` | The integration is off on our side |
 
 ### 4.1 `partner-client-match` (once per client)
-Request: `{ "external_ref": "<your client id>", "client_name": "...", "email"?: "...", "business_name"?: "...", "link_to_client_id"?: "<uuid>", "create_if_missing"?: false }`
+Request: `{ "external_ref": "<your client id>", "client_name"?: "...", "email"?: "...", "business_name"?: "...", "link_to_client_id"?: "<uuid>", "create_if_missing"?: false }`.
+`external_ref`: letters, digits, `_ . : -`; up to 128 characters. Send `link_to_client_id` or `create_if_missing`, not both.
 
 | Answer | When | Your next step |
 |---|---|---|
-| `{status:"matched", client_id}` | A client of this firm already has this `external_ref` (or you linked one with `link_to_client_id`) | Store `client_id` |
-| `{status:"needs_confirmation", candidates:[{client_id, client_name, email}]}` | No match; possible existing clients found by exact email or name | Show "Link to existing / Create new". Call again with `link_to_client_id` or `create_if_missing: true` |
-| `{status:"created", client_id}` | You sent `create_if_missing: true` | Store `client_id` |
+| `{status:"matched", client_id, client_name}` | A client of this firm already has this `external_ref` | Store `client_id` |
+| `{status:"needs_confirmation", candidates:[{client_id, client_name, business_name, email}]}` | No client has this `external_ref`. Candidates (up to 5) are this firm's clients **without** a reference whose email, client name or business name equals yours (case-insensitive, exact) | Show staff "Link to existing / Create new". Call again with `link_to_client_id` or `create_if_missing: true`. The list may be empty |
+| `{status:"matched", client_id}` | You sent `link_to_client_id`: we stored your `external_ref` on that client (nothing else on it changes) | Store `client_id` |
+| `{status:"created", client_id}` | You sent `create_if_missing: true` (needs `client_name`) | Store `client_id` |
 
-Existing client details are never overwritten. Concurrent calls can never create two clients for one `external_ref`.
+A client that already has a different reference can't be relinked (409). Concurrent calls can never create two clients for one `external_ref`. The same `external_ref` in two firms is two different clients.
 
 ### 4.2 `partner-upload-link`
-Request: `{ "client_id", "external_ref"?, "idempotency_key": "<your document id + version>", "file_name", "content_type", "size_bytes", "sha256"? }`
-Answer: `{ transfer_id, status: "uploading", upload_url, token, path }`. **PUT** the bytes to `upload_url`. The file never passes through our function.
-Accepted: PDF, JPEG, PNG, GIF, WebP, HEIC/HEIF, TIFF, CSV, TXT, XLS/XLSX, DOC/DOCX, up to **50 MB**, and the extension must match the type. Retrying with the same `idempotency_key` returns the same destination; if the document already arrived it returns `{status:"transferred"}` and no new URL. Note: Supabase signed upload URLs are valid for up to 2 hours (a fixed Supabase limit). Each one can write only its own new file and can't overwrite anything.
+Request: `{ "client_id", "external_ref"?, "idempotency_key": "<your document id + version>", "file_name", "content_type", "size_bytes", "sha256"? }`.
+If you send `external_ref`, it must be the one on that client.
+Answer:
+```json
+{ "transfer_id": "...", "status": "uploading", "upload_url": "https://...", "token": "...",
+  "path": "<owner>/<client>/From MAJR Pro/<timestamp>_<file name>", "method": "PUT",
+  "headers": { "Content-Type": "application/pdf" } }
+```
+Send the raw bytes with `PUT upload_url` and those headers. The file goes straight to storage; it never passes through our function.
+Accepted: PDF, JPEG, PNG, GIF, WebP, HEIC/HEIF, TIFF, CSV, TXT, XLS/XLSX, DOC/DOCX, up to **50 MB**. The extension must match the type. File names keep letters, digits, `. _ -`; anything else becomes `_` (as in MAJR Books itself).
+Retrying with the same `idempotency_key` gives a fresh URL for the **same** destination. If the file already arrived, you get `{transfer_id, status:"transferred", path}` and no URL, so a document is never stored twice. An idempotency key can't be reused for a different client (409).
+Upload URLs are valid for 2 hours (a fixed Supabase limit). Each can write only its own new file and can't overwrite anything. `sha256` is recorded for your reference; we check the size, not the hash.
 
 ### 4.3 `partner-upload-complete`
-Request: `{ "transfer_id" }` after the upload, or `{ "transfer_id", "result": "failed", "error": "..." }`.
-We check that the file is really there at the declared size, then answer `{transfer_id, status:"transferred"}` (or `"failed"` with a reason). Safe to call repeatedly, so you can also use it to poll.
+Request: `{ "transfer_id" }` after the PUT, or `{ "transfer_id", "result": "failed", "error": "..." }` if your upload failed.
+We look for the file ourselves and check its size:
+- `{transfer_id, status:"transferred"}`: the file is there at the declared size.
+- `{transfer_id, status:"uploading", message:"file not received yet"}`: not there yet; call again shortly.
+- `{transfer_id, status:"failed", message}`: wrong size (we delete the partial file) or you reported a failure. Retry with `partner-upload-link` and the same `idempotency_key`.
 
-Statuses map 1:1 to your UI: `pending` → **Pending**, `uploading` → **Uploading**, `transferred` → **Successfully Transferred**, `failed` → **Failed** (retry with the same `idempotency_key`).
+Safe to call repeatedly, so you can also use it to poll.
+
+Statuses map 1:1 to your UI: `pending` → **Pending**, `uploading` → **Uploading**, `transferred` → **Successfully Transferred**, `failed` → **Failed**.
+
+### 4.4 Embedding
+MAJR Books now tells browsers that only `https://www.majrpro.com`, `https://majrpro.com` and MAJR Books itself may show it in a frame. Other sites get a blocked frame. Please embed `https://majrbooks.com/...`, not `majrbooks.vercel.app`, which is an old copy we no longer control.
 
 ---
 

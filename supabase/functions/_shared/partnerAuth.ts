@@ -52,7 +52,9 @@ export type PartnerErrorCode =
   | "integration_disabled"
   | "not_authorized"
   | "invalid_request"
-  | "not_found";
+  | "not_found"
+  | "conflict"
+  | "too_many_attempts";
 
 const STATUS: Record<PartnerErrorCode, number> = {
   integration_not_configured: 503,
@@ -63,6 +65,8 @@ const STATUS: Record<PartnerErrorCode, number> = {
   not_authorized: 403,
   invalid_request: 400,
   not_found: 404,
+  conflict: 409,
+  too_many_attempts: 429,
 };
 
 export class PartnerError extends HttpError {
@@ -333,8 +337,52 @@ export function assertIdempotencyKey(value: unknown): string {
 
 export function optionalText(value: unknown, field: string, max: number): string | null {
   if (value === undefined || value === null || value === "") return null;
+  // deno-lint-ignore no-control-regex -- rejecting control characters is the point
   if (typeof value !== "string" || value.length > max || /[\u0000-\u001f\u007f]/.test(value)) {
     throw new PartnerError("invalid_request", field, `${field} must be text of at most ${max} characters`);
   }
   return value.trim() || null;
+}
+
+// ---------------------------------------------------------------------------
+// Server-to-server responses (partner-client-match, partner-upload-*)
+// ---------------------------------------------------------------------------
+
+/**
+ * JSON response for MAJR Pro's server. Deliberately no CORS headers: these
+ * endpoints are not meant to be called from a browser.
+ */
+export function partnerJson(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+  });
+}
+
+export function partnerErrorResponse(error: unknown): Response {
+  const { status, body } = partnerErrorBody(error);
+  return partnerJson(body, status);
+}
+
+/** Parses a JSON object body or throws invalid_request. */
+export async function readJsonObject(req: Request): Promise<Record<string, unknown>> {
+  if (req.method !== "POST") throw new PartnerError("invalid_request", `method ${req.method}`, "use POST");
+  let body: unknown;
+  try {
+    body = await req.json();
+  } catch {
+    throw new PartnerError("invalid_request", "body is not JSON", "body must be JSON");
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    throw new PartnerError("invalid_request", "body is not an object", "body must be a JSON object");
+  }
+  return body as Record<string, unknown>;
+}
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function assertPartnerUuid(value: unknown, field: string): string {
+  if (typeof value !== "string" || !UUID_PATTERN.test(value)) {
+    throw new PartnerError("invalid_request", field, `${field} must be a valid id`);
+  }
+  return value.toLowerCase();
 }

@@ -1,0 +1,181 @@
+// TEST ONLY. A small in-memory stand-in for the service-role Supabase client,
+// covering what the partner endpoints use: table queries (select / insert /
+// update / delete with eq, is, ilike, not-null, lt, limit, maybeSingle,
+// single), the two partner RPCs (same rules as the SQL functions in
+// 20261210100000_partner_integration.sql), and Storage (signed upload URLs,
+// list, remove). Not imported by any deployed function.
+
+type Row = Record<string, unknown>;
+type Filter = (r: Row) => boolean;
+
+export interface FakeStorageObject {
+  size: number;
+  mimetype: string;
+}
+
+export class FakeSupabase {
+  tables: Record<string, Row[]> = {
+    clients: [],
+    partner_links: [],
+    partner_token_uses: [],
+    partner_document_transfers: [],
+    audit_logs: [],
+    team_members: [],
+  };
+  objects = new Map<string, FakeStorageObject>(); // "bucket/path" -> object
+  signedPaths: string[] = [];
+
+  private unique(table: string, row: Row): boolean {
+    const rows = this.tables[table];
+    if (table === "partner_token_uses") return !rows.some((r) => r.jti === row.jti);
+    if (table === "partner_document_transfers") {
+      return !rows.some((r) => r.partner_firm_id === row.partner_firm_id && r.idempotency_key === row.idempotency_key);
+    }
+    return true;
+  }
+
+  from(table: string) {
+    // deno-lint-ignore no-this-alias
+    const db = this;
+    const filters: Filter[] = [];
+    let op: "select" | "insert" | "update" | "delete" = "select";
+    let payload: Row | Row[] | null = null;
+    let limitN = Infinity;
+    let single: "none" | "maybe" | "one" = "none";
+    let returnRows = false;
+
+    const run = (): { data: unknown; error: unknown } => {
+      const rows = db.tables[table] ?? (db.tables[table] = []);
+      if (op === "insert") {
+        const list = Array.isArray(payload) ? payload : [payload!];
+        const out: Row[] = [];
+        for (const raw of list) {
+          const row: Row = { id: crypto.randomUUID(), attempts: 0, created_at: new Date().toISOString(), ...raw };
+          if (!db.unique(table, row)) return { data: null, error: { code: "23505", message: "duplicate key" } };
+          rows.push(row);
+          out.push(row);
+        }
+        if (!returnRows) return { data: null, error: null };
+        return { data: single === "none" ? out : out[0] ?? null, error: null };
+      }
+      const matched = rows.filter((r) => filters.every((f) => f(r)));
+      if (op === "update") {
+        for (const r of matched) Object.assign(r, payload);
+        return { data: returnRows ? matched : null, error: null };
+      }
+      if (op === "delete") {
+        db.tables[table] = rows.filter((r) => !matched.includes(r));
+        return { data: null, error: null };
+      }
+      const limited = matched.slice(0, limitN).map((r) => ({ ...r }));
+      if (single === "maybe") {
+        if (limited.length > 1) return { data: null, error: { message: "multiple rows" } };
+        return { data: limited[0] ?? null, error: null };
+      }
+      if (single === "one") {
+        return limited.length === 1 ? { data: limited[0], error: null } : { data: null, error: { message: "not one row" } };
+      }
+      return { data: limited, error: null };
+    };
+
+    const likeToRegex = (pattern: string) => {
+      let re = "";
+      for (let i = 0; i < pattern.length; i++) {
+        const c = pattern[i];
+        if (c === "\\" && i + 1 < pattern.length) re += pattern[++i].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        else if (c === "%" || c === "*") re += ".*";
+        else if (c === "_") re += ".";
+        else re += c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      }
+      return new RegExp(`^${re}$`, "i");
+    };
+
+    const chain = {
+      select: (_cols?: string) => {
+        if (op !== "select") returnRows = true;
+        return chain;
+      },
+      insert: (v: Row | Row[]) => ((op = "insert"), (payload = v), chain),
+      update: (v: Row) => ((op = "update"), (payload = v), chain),
+      delete: () => ((op = "delete"), chain),
+      eq: (c: string, v: unknown) => (filters.push((r) => r[c] === v), chain),
+      is: (c: string, v: unknown) => (filters.push((r) => (r[c] ?? null) === v), chain),
+      not: (c: string, _op: string, _v: unknown) => (filters.push((r) => r[c] !== null && r[c] !== undefined), chain),
+      ilike: (c: string, p: string) => (filters.push((r) => typeof r[c] === "string" && likeToRegex(p).test(r[c] as string)), chain),
+      lt: (c: string, v: string) => (filters.push((r) => String(r[c]) < v), chain),
+      order: () => chain,
+      limit: (n: number) => ((limitN = n), chain),
+      maybeSingle: () => ((single = "maybe"), Promise.resolve(run())),
+      single: () => ((single = "one"), Promise.resolve(run())),
+      then: (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
+        Promise.resolve(run()).then(resolve, reject),
+    };
+    return chain;
+  }
+
+  rpc(name: string, args: Record<string, unknown>) {
+    const clients = this.tables.clients;
+    if (name === "partner_create_client") {
+      const existing = clients.find((c) => c.user_id === args.p_owner && c.external_ref === args.p_external_ref);
+      if (existing) return Promise.resolve({ data: existing.id, error: null });
+      const id = crypto.randomUUID();
+      clients.push({
+        id,
+        user_id: args.p_owner,
+        client_name: String(args.p_client_name).trim(),
+        email: args.p_email ?? null,
+        business_name: args.p_business_name ?? null,
+        external_ref: args.p_external_ref,
+      });
+      return Promise.resolve({ data: id, error: null });
+    }
+    if (name === "partner_link_client") {
+      const c = clients.find((x) => x.id === args.p_client_id && x.user_id === args.p_owner);
+      if (!c) return Promise.resolve({ data: "not_found", error: null });
+      if (c.external_ref === args.p_external_ref) return Promise.resolve({ data: "already", error: null });
+      if (c.external_ref) return Promise.resolve({ data: "conflict", error: null });
+      if (clients.some((x) => x.user_id === args.p_owner && x.external_ref === args.p_external_ref)) {
+        return Promise.resolve({ data: "conflict", error: null });
+      }
+      c.external_ref = args.p_external_ref;
+      return Promise.resolve({ data: "linked", error: null });
+    }
+    return Promise.resolve({ data: null, error: { message: `unknown rpc ${name}` } });
+  }
+
+  get storage() {
+    // deno-lint-ignore no-this-alias
+    const db = this;
+    return {
+      from: (bucket: string) => ({
+        createSignedUploadUrl: (path: string) => {
+          if (db.objects.has(`${bucket}/${path}`)) {
+            return Promise.resolve({ data: null, error: { message: "The resource already exists" } });
+          }
+          db.signedPaths.push(path);
+          return Promise.resolve({
+            data: { signedUrl: `https://fake.supabase.co/storage/v1/object/upload/sign/${bucket}/${encodeURI(path)}?token=tok`, token: "tok", path },
+            error: null,
+          });
+        },
+        list: (folder: string, opts: { search?: string } = {}) => {
+          const prefix = `${bucket}/${folder}/`;
+          const data = [...db.objects.entries()]
+            .filter(([k]) => k.startsWith(prefix) && !k.slice(prefix.length).includes("/"))
+            .map(([k, o]) => ({ name: k.slice(prefix.length), id: "obj", metadata: { size: o.size, mimetype: o.mimetype } }))
+            .filter((o) => !opts.search || o.name.includes(opts.search));
+          return Promise.resolve({ data, error: null });
+        },
+        remove: (paths: string[]) => {
+          for (const p of paths) db.objects.delete(`${bucket}/${p}`);
+          return Promise.resolve({ data: [], error: null });
+        },
+      }),
+    };
+  }
+
+  /** Simulates MAJR Pro PUTting a file to a signed URL. */
+  upload(path: string, size: number, mimetype = "application/pdf") {
+    this.objects.set(`client-documents/${path}`, { size, mimetype });
+  }
+}

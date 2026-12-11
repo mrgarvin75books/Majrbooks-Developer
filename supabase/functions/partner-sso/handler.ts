@@ -12,6 +12,11 @@
 // link server-side (no email is sent) -> return its hashed token. The page then
 // calls supabase.auth.verifyOtp(), which creates a normal session.
 //
+// Option B (body { "pro_access_token": "<MAJR Pro Supabase access token>" }):
+// the user's existing MAJR Pro login, checked with MAJR Pro's own Supabase Auth
+// (see _shared/proSession.ts). There is no firm id, so the firm is the active
+// partner_links row whose owner the user is, or is an active team member of.
+//
 // Never creates accounts. Never returns the service-role key or any secret.
 
 import { type SupabaseClient, type User } from "https://esm.sh/@supabase/supabase-js@2";
@@ -22,11 +27,13 @@ import {
   PartnerError,
   partnerAudit,
   partnerErrorBody,
+  type ActiveLink,
   type PartnerSecrets,
   readPartnerSecrets,
   requireActiveLink,
   verifyPartnerToken,
 } from "../_shared/partnerAuth.ts";
+import { type ProConfig, readProConfig, verifyProSession } from "../_shared/proSession.ts";
 
 // Browser callers: only MAJR Books' own web origins.
 function allowedOrigins(): string[] {
@@ -92,35 +99,80 @@ async function resolveUser(admin: SupabaseClient, ownerId: string, email: string
   throw new PartnerError("not_authorized", `no MAJR Books user for ${email} in firm ${ownerId}`);
 }
 
+/** Option B: the active firm this user belongs to (owner or active team member). */
+async function linkForUser(admin: SupabaseClient, email: string): Promise<{ link: ActiveLink; user: User }> {
+  const { data: links, error } = await admin
+    .from("partner_links")
+    .select("partner_firm_id, books_user_id, is_active")
+    .eq("is_active", true);
+  if (error) throw new Error(`partner_links lookup failed: ${error.message}`);
+
+  const matches: { link: ActiveLink; user: User }[] = [];
+  for (const link of (links ?? []) as ActiveLink[]) {
+    try {
+      matches.push({ link, user: await resolveUser(admin, link.books_user_id, email) });
+    } catch (e) {
+      if (!(e instanceof PartnerError)) throw e;
+    }
+  }
+  if (matches.length === 0) throw new PartnerError("not_authorized", `no linked MAJR Books user for ${email}`);
+  // The firm whose books this user actually works in.
+  const scopeOwner = await getScopeOwnerId(admin, matches[0].user.id);
+  const match = matches.find((m) => m.link.books_user_id === scopeOwner);
+  if (!match) throw new PartnerError("not_authorized", `user ${matches[0].user.id} works in ${scopeOwner}, which is not linked`);
+  return match;
+}
+
 export async function handle(
   req: Request,
   admin: SupabaseClient = serviceClient(),
   secrets: PartnerSecrets = readPartnerSecrets(),
+  pro: ProConfig | null = readProConfig(),
+  fetchFn: typeof fetch = fetch,
 ): Promise<Response> {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsFor(req) });
   if (req.method !== "POST") return respond(req, { error: "invalid_request" }, 405);
 
   let ownerForAudit: string | null = null;
   let firmForAudit: string | null = null;
+  let method = "partner_token";
 
   try {
-    let body: { token?: unknown };
+    let body: { token?: unknown; pro_access_token?: unknown };
     try {
       body = await req.json();
     } catch {
       throw new PartnerError("invalid_request", "body is not JSON");
     }
 
-    const claims = await verifyPartnerToken(body?.token, { audience: AUD_SSO, secrets });
-    firmForAudit = claims.firm;
-    const email = (claims.sub ?? "").trim().toLowerCase();
-    if (!email || !email.includes("@")) throw new PartnerError("invalid_token", "SSO token has no staff email (sub)");
+    let email: string;
+    let link: ActiveLink;
+    let user: User;
+    const details: Record<string, unknown> = {};
 
-    await consumeJti(admin, claims, "sso");
-    const link = await requireActiveLink(admin, claims.firm);
-    ownerForAudit = link.books_user_id;
+    if (body?.pro_access_token !== undefined) {
+      // Option B: existing MAJR Pro login
+      method = "majr_pro_session";
+      const proUser = await verifyProSession(body.pro_access_token, pro, fetchFn);
+      email = proUser.email;
+      ({ link, user } = await linkForUser(admin, email));
+      ownerForAudit = link.books_user_id;
+      firmForAudit = link.partner_firm_id;
+      details.pro_user_id = proUser.id;
+    } else {
+      // Option A: signed single-use pass from MAJR Pro's server
+      const claims = await verifyPartnerToken(body?.token, { audience: AUD_SSO, secrets });
+      firmForAudit = claims.firm;
+      email = (claims.sub ?? "").trim().toLowerCase();
+      if (!email || !email.includes("@")) throw new PartnerError("invalid_token", "SSO token has no staff email (sub)");
 
-    const user = await resolveUser(admin, link.books_user_id, email);
+      await consumeJti(admin, claims, "sso");
+      link = await requireActiveLink(admin, claims.firm);
+      ownerForAudit = link.books_user_id;
+      user = await resolveUser(admin, link.books_user_id, email);
+      details.jti = claims.jti;
+    }
+
     if (isBanned(user)) throw new PartnerError("not_authorized", `user ${user.id} is banned`);
 
     // The session must open exactly the mapped firm's books.
@@ -142,7 +194,7 @@ export async function handle(
       userId: user.id,
       action: "partner_sso",
       entityType: "partner_link",
-      details: { partner_firm_id: claims.firm, staff_email: email, jti: claims.jti },
+      details: { partner_firm_id: link.partner_firm_id, staff_email: email, method, ...details },
       req,
     });
 
@@ -153,7 +205,7 @@ export async function handle(
         ownerId: ownerForAudit,
         action: "partner_sso_denied",
         entityType: "partner_link",
-        details: { partner_firm_id: firmForAudit, reason: error.code },
+        details: { partner_firm_id: firmForAudit, reason: error.code, method },
         req,
       });
     }
