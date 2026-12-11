@@ -247,7 +247,13 @@ export async function consumeJti(
 export interface ActiveLink {
   partner_firm_id: string;
   books_user_id: string;
+  /** Email domains whose staff partner-sso may create accounts for (null = never). */
+  auto_provision_domains?: string[] | null;
+  /** team_members role for accounts created that way. */
+  auto_provision_role?: "employee" | "accountant" | null;
 }
+
+export const LINK_COLUMNS = "partner_firm_id, books_user_id, is_active, auto_provision_domains, auto_provision_role";
 
 /**
  * Returns the active mapping for this MAJR Pro firm. Missing and inactive
@@ -256,12 +262,17 @@ export interface ActiveLink {
 export async function requireActiveLink(admin: SupabaseClient, firm: string): Promise<ActiveLink> {
   const { data, error } = await admin
     .from("partner_links")
-    .select("partner_firm_id, books_user_id, is_active")
+    .select(LINK_COLUMNS)
     .eq("partner_firm_id", firm)
     .maybeSingle();
   if (error) throw new Error(`partner_links lookup failed: ${error.message}`);
   if (!data || !data.is_active) throw new PartnerError("integration_disabled", `firm ${firm}`);
-  return { partner_firm_id: data.partner_firm_id, books_user_id: data.books_user_id };
+  return {
+    partner_firm_id: data.partner_firm_id,
+    books_user_id: data.books_user_id,
+    auto_provision_domains: data.auto_provision_domains ?? null,
+    auto_provision_role: data.auto_provision_role ?? null,
+  };
 }
 
 /** Full check for a server-to-server API call: token, single use, active link. */

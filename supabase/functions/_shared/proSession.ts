@@ -24,6 +24,8 @@ export interface ProConfig {
 export interface ProUser {
   id: string;
   email: string;
+  /** Display name from MAJR Pro's user_metadata, if any (used only to name a new account). */
+  fullName?: string;
 }
 
 const MAX_TOKEN_LENGTH = 8192;
@@ -76,6 +78,7 @@ export async function verifyProSession(
     email?: unknown;
     email_confirmed_at?: unknown;
     is_anonymous?: unknown;
+    user_metadata?: { full_name?: unknown; name?: unknown } | null;
   } | null;
   const email = typeof user?.email === "string" ? user.email.trim().toLowerCase() : "";
   if (!user || typeof user.id !== "string" || !email.includes("@")) {
@@ -83,5 +86,7 @@ export async function verifyProSession(
   }
   if (user.is_anonymous === true) throw new PartnerError("not_authorized", "anonymous MAJR Pro user");
   if (!user.email_confirmed_at) throw new PartnerError("not_authorized", "MAJR Pro email not confirmed");
-  return { id: user.id, email };
+  const rawName = user.user_metadata?.full_name ?? user.user_metadata?.name;
+  const fullName = typeof rawName === "string" && rawName.trim() ? rawName.trim().slice(0, 200) : undefined;
+  return { id: user.id, email, fullName };
 }

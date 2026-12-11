@@ -43,17 +43,21 @@ Most of this document covers Option A. Option B is covered wherever it behaves d
    - `VITE_PARTNER_ORIGINS` (browser, postMessage)
    - the `frame-ancestors` header in `vercel.json`
    - `APP_URL` / `ALLOWED_APP_ORIGINS` (edge function CORS)
-3. **Both methods are configured in production, though the docs say otherwise.** `docs/PARTNER-INTEGRATION.md:4` and `docs/PARTNER-OPTION-B-REPORT.md:3` say SSO is "not deployed". But `POST /functions/v1/partner-sso` answered as follows **[Verified in prod]**:
-   - `{}` → `401 invalid_token`. Without a usable `PARTNER_SHARED_SECRET` the answer would be `503 integration_not_configured`.
-   - `{"pro_access_token":"x"}` → `401 invalid_token`. Without both `PARTNER_PRO_SUPABASE_URL` and `PARTNER_PRO_SUPABASE_KEY` the answer would be `503 integration_not_configured` (`proSession.ts:51`).
+3. **Option A is deployed in production, but the deployed function predates Option B.** `docs/PARTNER-INTEGRATION.md:4` and `docs/PARTNER-OPTION-B-REPORT.md:3` say SSO is "not deployed". But `POST /functions/v1/partner-sso` answered as follows **[Verified in prod]**:
+   - `{}` → `401 invalid_token`. Without a usable `PARTNER_SHARED_SECRET` the answer would be `503 integration_not_configured`. So the function is deployed and the shared secret is set.
+   - `{"pro_access_token":"aaa.bbb.ccc"}` → `401 invalid_token`. The current code would answer `503 integration_not_configured` if the `PARTNER_PRO_*` secrets were missing (`proSession.ts:51`), or `401 expired_token` once MAJR Pro's auth rejected the dummy token (`proSession.ts:65-68`). `invalid_token` is what the Phase 2 code says: it ignores `pro_access_token` and finds no `token`.
 
-   So the function is deployed, and both Option A and Option B are switched on in production. I cannot see the secret values.
+   **Conclusion:** the deployed `partner-sso` does not include Option B, and the `PARTNER_PRO_*` secrets are not set (the dashboard confirms this). To enable Option B:
+   - set both secrets;
+   - redeploy with `supabase functions deploy partner-sso --project-ref wtroounrwpbanemprwwp --no-verify-jwt`.
+
+   (An earlier draft of this spec wrongly concluded that Option B was live.)
 4. **"All of our staff will arrive through this flow" is not how it works.** SSO never creates accounts and never grants access (§5, §9). It succeeds only for two kinds of people:
    - the MAJR Books firm owner;
    - a team member whom that owner has invited in MAJR Books **and** who has accepted the invite, with the same email address.
 
    Everyone else gets `not_authorized`. MAJR Pro's "every staff role has bookkeeping access" grants nothing in MAJR Books.
-5. **No bulk onboarding, no just-in-time provisioning, no role mapping and no staging environment exist** **[Not implemented]**. See §5, §9 and §12.
+5. **No bulk onboarding, no role mapping and no staging environment exist** **[Not implemented]**. See §5, §9 and §12. Just-in-time accounts were added later; see the §5 update.
 
 ---
 
@@ -231,6 +235,12 @@ Implemented in `handler.ts:80-100` (`resolveUser`):
      - `team_members.email` matches `sub`;
      - **and** the member's own `auth.users.email` also matches `sub` (`:85-97`). Someone invited as one email who logs in with another is refused.
 - Banned accounts are refused (`handler.ts:74-77`, `:176`).
+> **Update 2026-12-11: accounts on first sign-in (opt-in per firm).** If `partner_links.auto_provision_domains` contains the person's email domain, `partner-sso` creates their MAJR Books account on their first sign-in, with no invite and no sign-up. It adds the account to the firm as an active team member with `auto_provision_role` (`employee` by default, or `accountant`; never admin), using the standard module access for that role. See `_shared/partnerProvision.ts` and migration `20261211100000_partner_auto_provision.sql`.
+> - A pending invite for the same email is completed instead.
+> - An email that already has a MAJR Books account elsewhere (another firm, a client, or a member whose login email differs) is never attached: `not_authorized`.
+> - With Option B, an account is created only if exactly one active firm takes that domain.
+> - Firms without the column set keep the behaviour described below.
+
 - **No just-in-time provisioning.** "Never creates accounts" (`handler.ts:20`). The only Auth admin calls are `getUserById` and `generateLink({type:"magiclink"})`. For an existing user, `generateLink` sends no email and creates no user.
 - A pending invite (`user_id IS NULL`) gives `not_authorized`. This is covered by a test: `handler_test.ts:129`.
 
@@ -320,7 +330,7 @@ Weaknesses of Option B, all from the code:
 - **No replay protection.** The same MAJR Pro access token can be exchanged for a MAJR Books session any number of times until it expires.
 - **No firm claim.** The firm is inferred from the email.
 
-**Option A is the recommended path.** If Option A is chosen, MAJR Books can switch Option B off by unsetting either `PARTNER_PRO_*` secret. Both are currently set in production (§0.3).
+**Option A is the recommended path.** If Option A is chosen, MAJR Books can switch Option B off by unsetting either `PARTNER_PRO_*` secret. As of 2026-12-11 they are not set and Option B is not deployed (§0.3).
 
 ---
 

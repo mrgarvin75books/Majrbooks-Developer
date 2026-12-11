@@ -29,28 +29,61 @@ const teamMembers = [
   { owner_id: OWNER_A, user_id: OWNER_B, email: "owner@firmb.test", is_active: false },
 ];
 
-function fakeAdmin(links: Record<string, { books_user_id: string; is_active: boolean }>) {
+type FakeLink = {
+  books_user_id: string;
+  is_active: boolean;
+  auto_provision_domains?: string[] | null;
+  auto_provision_role?: string | null;
+};
+
+function fakeAdmin(links: Record<string, FakeLink>, opts: { failMemberInsert?: boolean } = {}) {
   const usedJti = new Set<string>();
   const audits: Record<string, unknown>[] = [];
   const generated: string[] = [];
+  const created: string[] = [];
+  const deleted: string[] = [];
+  const moduleAccess: Record<string, unknown>[] = [];
+  // Per-instance copies: provisioning tests add users and rows.
+  const userDb: Record<string, { id: string; email: string; banned_until?: string }> = structuredClone(users);
+  const members: Record<string, unknown>[] = teamMembers.map((m, i) => ({ id: `tm-${i}`, ...m }));
   const admin = {
     audits,
     generated,
+    created,
+    deleted,
+    moduleAccess,
+    members,
+    userDb,
     auth: {
       admin: {
         getUserById: (id: string) =>
-          Promise.resolve(users[id] ? { data: { user: users[id] }, error: null } : { data: { user: null }, error: { message: "nf" } }),
+          Promise.resolve(userDb[id] ? { data: { user: userDb[id] }, error: null } : { data: { user: null }, error: { message: "nf" } }),
         generateLink: ({ email }: { type: string; email: string }) => {
           generated.push(email);
           return Promise.resolve({ data: { properties: { hashed_token: `hash-for-${email}`, verification_type: "magiclink" } }, error: null });
+        },
+        createUser: ({ email }: { email: string }) => {
+          if (Object.values(userDb).some((u) => u.email.toLowerCase() === email.toLowerCase())) {
+            return Promise.resolve({ data: { user: null }, error: { message: "A user with this email address has already been registered" } });
+          }
+          const id = `00000000-0000-4000-8000-${String(created.length + 1).padStart(12, "c")}`;
+          userDb[id] = { id, email };
+          created.push(email);
+          return Promise.resolve({ data: { user: userDb[id] }, error: null });
+        },
+        deleteUser: (id: string) => {
+          delete userDb[id];
+          deleted.push(id);
+          return Promise.resolve({ error: null });
         },
       },
     },
     from(table: string) {
       const filters: [string, string, unknown][] = [];
+      let patch: Record<string, unknown> | null = null;
       const rows = () => {
         let list: Record<string, unknown>[] = [];
-        if (table === "team_members") list = teamMembers;
+        if (table === "team_members") list = members;
         if (table === "partner_links") list = Object.entries(links).map(([k, v]) => ({ partner_firm_id: k, ...v }));
         return list.filter((r) =>
           filters.every(([op, col, val]) => (op === "eq" ? r[col] === val : op === "notnull" ? r[col] !== null : true))
@@ -61,16 +94,36 @@ function fakeAdmin(links: Record<string, { books_user_id: string; is_active: boo
         eq: (c: string, v: unknown) => (filters.push(["eq", c, v]), chain),
         not: (c: string) => (filters.push(["notnull", c, null]), chain),
         delete: () => chain,
+        update: (p: Record<string, unknown>) => ((patch = p), chain),
         lt: () => Promise.resolve({ error: null }),
         maybeSingle: () => Promise.resolve({ data: rows()[0] ?? null, error: null }),
-        then: (res: (v: unknown) => unknown) => Promise.resolve({ data: rows(), error: null }).then(res),
-        insert: (row: Record<string, unknown>) => {
-          if (table === "partner_token_uses") {
-            if (usedJti.has(row.jti as string)) return Promise.resolve({ error: { code: "23505", message: "dup" } });
-            usedJti.add(row.jti as string);
+        then: (res: (v: unknown) => unknown) => {
+          if (patch) {
+            for (const r of rows()) Object.assign(r, patch);
+            return Promise.resolve({ data: null, error: null }).then(res);
           }
-          if (table === "audit_logs") audits.push(row);
-          return Promise.resolve({ error: null });
+          return Promise.resolve({ data: rows(), error: null }).then(res);
+        },
+        insert: (row: Record<string, unknown> | Record<string, unknown>[]) => {
+          let result: { error: unknown } = { error: null };
+          let newId: string | null = null;
+          if (table === "partner_token_uses") {
+            const r = row as Record<string, unknown>;
+            if (usedJti.has(r.jti as string)) result = { error: { code: "23505", message: "dup" } };
+            else usedJti.add(r.jti as string);
+          }
+          if (table === "audit_logs") audits.push(row as Record<string, unknown>);
+          if (table === "module_access") moduleAccess.push(...(row as Record<string, unknown>[]));
+          if (table === "team_members") {
+            if (opts.failMemberInsert) result = { error: { message: "insert failed" } };
+            else {
+              newId = `tm-new-${members.length}`;
+              members.push({ id: newId, ...(row as Record<string, unknown>) });
+            }
+          }
+          return Object.assign(Promise.resolve(result), {
+            select: () => ({ single: () => Promise.resolve({ data: newId ? { id: newId } : null, error: result.error }) }),
+          });
         },
       };
       return chain;
@@ -312,4 +365,96 @@ Deno.test("Option A still works with Option B configured", async () => {
   // deno-lint-ignore no-explicit-any
   const res = await handle(post({ token: await token() }), admin as any, secrets, PRO, proFetch().fn);
   assertEquals(res.status, 200);
+});
+
+// ---------------------------------------------------------------------------
+// Accounts created on first sign-in (partner_links.auto_provision_domains)
+// ---------------------------------------------------------------------------
+const AUTO = {
+  firm_a: { books_user_id: OWNER_A, is_active: true, auto_provision_domains: ["firma.test"] },
+  firm_b: { books_user_id: OWNER_B, is_active: true },
+};
+proUsers["aaa.newstaff.sig"] = { id: "pro-8", email: "New.Person@FirmA.test", email_confirmed_at: "2026-01-01T00:00:00Z", user_metadata: { full_name: "New Person" } };
+proUsers["aaa.otherdomain.sig"] = { id: "pro-9", email: "new@gmail.test", email_confirmed_at: "2026-01-01T00:00:00Z" };
+proUsers["aaa.ownerbagain.sig"] = { id: "pro-10", email: "owner@firmb.test", email_confirmed_at: "2026-01-01T00:00:00Z" };
+
+Deno.test("first sign-in creates the account as an active employee and signs in (MAJR Pro login)", async () => {
+  const admin = fakeAdmin(AUTO);
+  const r = await callPro(admin, { pro_access_token: "aaa.newstaff.sig" });
+  assertEquals(r.status, 200);
+  assertEquals(admin.created, ["new.person@firma.test"]);
+  assertEquals(admin.generated, ["new.person@firma.test"]);
+  const m = admin.members.find((x) => x.email === "new.person@firma.test")!;
+  assertEquals([m.owner_id, m.role, m.is_active, m.first_name, m.last_name], [OWNER_A, "employee", true, "New", "Person"]);
+  assertEquals(admin.moduleAccess.length, 9);
+  assertEquals(admin.moduleAccess.some((a) => a.can_delete), false);
+  const audit = admin.audits.find((a) => a.action === "partner_sso")!;
+  assertEquals((audit.details as Record<string, unknown>).account_created, true);
+
+  // Second sign-in reuses the account.
+  const again = await callPro(admin, { pro_access_token: "aaa.newstaff.sig" });
+  assertEquals(again.status, 200);
+  assertEquals(admin.created.length, 1);
+});
+
+Deno.test("first sign-in creates the account (signed pass)", async () => {
+  const admin = fakeAdmin(AUTO);
+  const r = await call(admin, post({ token: await token({ sub: "Fresh@FirmA.test" }) }));
+  assertEquals(r.status, 200);
+  assertEquals(admin.created, ["fresh@firma.test"]);
+  const m = admin.members.find((x) => x.email === "fresh@firma.test")!;
+  assertEquals([m.first_name, m.role], ["fresh", "employee"]);
+});
+
+Deno.test("accountant role when the firm chose it", async () => {
+  const admin = fakeAdmin({ firm_a: { ...AUTO.firm_a, auto_provision_role: "accountant" } });
+  assertEquals((await callPro(admin, { pro_access_token: "aaa.newstaff.sig" })).status, 200);
+  assertEquals(admin.members.find((x) => x.email === "new.person@firma.test")!.role, "accountant");
+});
+
+Deno.test("a pending invite is completed instead of adding a second row", async () => {
+  const admin = fakeAdmin(AUTO);
+  const before = admin.members.length;
+  const r = await callPro(admin, { pro_access_token: "aaa.pending.sig" });
+  assertEquals(r.status, 200);
+  assertEquals(admin.members.length, before);
+  const m = admin.members.find((x) => x.email === "pending@firma.test")!;
+  assertEquals([m.user_id !== null, m.is_active, m.invite_token], [true, true, null]);
+  assertEquals(admin.moduleAccess.length, 0); // the owner's chosen access is kept
+});
+
+Deno.test("no account is created: other domain, firm not opted in, firm off, existing account elsewhere", async () => {
+  // Domain not allowed
+  let admin = fakeAdmin(AUTO);
+  let r = await callPro(admin, { pro_access_token: "aaa.otherdomain.sig" });
+  assertEquals([r.status, r.body.error, admin.created.length], [403, "not_authorized", 0]);
+  // Firm without auto_provision_domains (today's behaviour)
+  admin = fakeAdmin(LINKS);
+  r = await callPro(admin, { pro_access_token: "aaa.newstaff.sig" });
+  assertEquals([r.status, r.body.error, admin.created.length], [403, "not_authorized", 0]);
+  // Firm switched off
+  admin = fakeAdmin({ firm_a: { ...AUTO.firm_a, is_active: false } });
+  r = await callPro(admin, { pro_access_token: "aaa.newstaff.sig" });
+  assertEquals([r.status, r.body.error, admin.created.length], [403, "not_authorized", 0]);
+  // Signed pass for a firm switched off
+  const off = await call(fakeAdmin({ firm_a: { ...AUTO.firm_a, is_active: false } }), post({ token: await token({ sub: "x@firma.test" }) }));
+  assertEquals([off.status, off.body.error], [403, "integration_disabled"]);
+  // The email already has a MAJR Books account in another firm: never moved or duplicated
+  admin = fakeAdmin({ firm_a: { ...AUTO.firm_a, auto_provision_domains: ["firmb.test"] }, firm_b: AUTO.firm_b });
+  const t = await call(admin, post({ token: await token({ sub: "owner@firmb.test" }) }));
+  assertEquals([t.status, t.body.error, admin.created.length], [403, "not_authorized", 0]);
+});
+
+Deno.test("an invited member whose login email differs is not given a second account", async () => {
+  const admin = fakeAdmin(AUTO);
+  const r = await call(admin, post({ token: await token({ sub: "drift@firma.test" }) }));
+  assertEquals([r.status, r.body.error, admin.created.length], [403, "not_authorized", 0]);
+});
+
+Deno.test("if the team row can't be written, the new account is removed and nobody is signed in", async () => {
+  const admin = fakeAdmin(AUTO, { failMemberInsert: true });
+  const r = await callPro(admin, { pro_access_token: "aaa.newstaff.sig" });
+  assertEquals(r.status, 500);
+  assertEquals(admin.deleted.length, 1);
+  assertEquals(admin.generated.length, 0);
 });
