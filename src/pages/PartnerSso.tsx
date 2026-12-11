@@ -25,8 +25,12 @@ import logoImage from "@/assets/logo-majr-books-new.jpg";
  */
 
 // MAJR Pro web origins allowed to talk to this page by postMessage
-// (comma-separated, https). Public configuration, not a secret.
-const DEFAULT_PARTNER_ORIGINS = "https://www.majrpro.com,https://majrpro.com";
+// (comma-separated). Public configuration, not a secret.
+// majrpro.com redirects to www (308), so the embedding page is always www.
+// http://localhost:3002 is MAJR Pro's local dev server, allowed TEMPORARILY for
+// their pre-production check (2026-12-11). Remove it at go-live, together with
+// the same entry in vercel.json.
+const DEFAULT_PARTNER_ORIGINS = "https://www.majrpro.com,http://localhost:3002";
 const PARTNER_ORIGINS = String(import.meta.env.VITE_PARTNER_ORIGINS || DEFAULT_PARTNER_ORIGINS)
   .split(",")
   .map((o) => o.trim())
