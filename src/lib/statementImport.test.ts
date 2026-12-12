@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import * as XLSX from "xlsx";
 import {
   parsePeriodCell, parseYearlessDate,
-  detectColumns, findHeaderRow, fingerprints, parseAmountCell, parseDateCell, parseLines, pickTransactionSheet, type Cell,
+  detectColumns, findHeaderRow, findYearHint, fingerprints, parseAmountCell, parseDateCell, parseLines, pickTransactionSheet, type Cell,
 } from "./statementImport";
 import { categorize } from "./categorizeRules";
 import { ALL_CATEGORY_NAMES } from "./scheduleC";
@@ -236,5 +236,31 @@ describe("statement exports with a Month column and month/day dates", () => {
     expect(parsePeriodCell("2026-03")).toEqual({ year: 2026, month: 3 });
     expect(parsePeriodCell(2026)).toEqual({ year: 2026 });
     expect(parseYearlessDate("01/02", { year: 2026, month: 12 })).toBe("2027-01-02");
+  });
+});
+
+describe("yearless dates with the year in the file name", () => {
+  const summary: Cell[][] = [["ACME LLC"], ["Schedule C — Tax Year 2024"], ["1", "Gross receipts", 100]];
+  const detail: Cell[][] = [
+    ["Month", "Date", "Type", "Category", "Description", "Amount"],
+    ["Jan", "1/3", "Expense", "Supplies", "STAPLES", 10],
+    ["Dec", "12/6", "Income", "Gross Receipts (Sales)", "DEPOSIT", 1179],
+  ];
+
+  it("finds the year in the file name, else in a sheet title", () => {
+    expect(findYearHint("Everyday_Moving_2024_P__L.xlsx", [])).toBe(2024);
+    expect(findYearHint("pl.xlsx", [{ rows: summary }])).toBe(2024);
+    expect(findYearHint("statement.csv", [{ rows: detail }])).toBeNull();
+  });
+
+  it("reads 1/3 as the hinted year when the Month column has no year", () => {
+    const r = parseLines(detail, 0, detectColumns(detail[0]), "negative_is_out", 2024);
+    expect(r.errors).toEqual([]);
+    expect(r.lines.map((l) => [l.date, l.direction])).toEqual([["2024-01-03", "out"], ["2024-12-06", "in"]]);
+  });
+
+  it("picks the transaction sheet over a summary that comes first", () => {
+    const sheets = [{ name: "Schedule C Summary", rows: summary }, { name: "Transaction Detail", rows: detail }];
+    expect(pickTransactionSheet(sheets, 2024)?.name).toBe("Transaction Detail");
   });
 });

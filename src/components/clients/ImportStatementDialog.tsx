@@ -11,7 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { supabase } from "@/integrations/supabase/client";
 import { formatMoney } from "@/lib/money";
 import {
-  detectColumns, findHeaderRow, fingerprints, parseLines, pickTransactionSheet,
+  detectColumns, findHeaderRow, findYearHint, fingerprints, parseLines, pickTransactionSheet,
   type Cell, type ColumnMapping, type SignConvention,
 } from "@/lib/statementImport";
 import { categorize } from "@/lib/categorizeRules";
@@ -47,6 +47,8 @@ export function ImportStatementDialog({ open, onOpenChange, clientId, clientName
   /** Sheet chosen automatically because it holds the transactions (shown to the user). */
   const [autoSheet, setAutoSheet] = useState<string | null>(null);
   const [rows, setRows] = useState<Cell[][]>([]);
+  /** Year for "1/3"-style dates, from the file name or sheet titles. */
+  const [yearHint, setYearHint] = useState<number | null>(null);
   const [headerRow, setHeaderRow] = useState(0);
   const [mapping, setMapping] = useState<ColumnMapping>({ date: null, description: null, amount: null, debit: null, credit: null });
   const [sign, setSign] = useState<SignConvention>("negative_is_out");
@@ -55,7 +57,7 @@ export function ImportStatementDialog({ open, onOpenChange, clientId, clientName
   const [done, setDone] = useState<Summary | null>(null);
 
   const reset = () => {
-    setFileName(""); setWorkbook(null); setPdfPages(null); setReading(false); setSheet(""); setAutoSheet(null); setRows([]); setHeaderRow(0);
+    setFileName(""); setWorkbook(null); setPdfPages(null); setReading(false); setSheet(""); setAutoSheet(null); setRows([]); setYearHint(null); setHeaderRow(0);
     setMapping({ date: null, description: null, amount: null, debit: null, credit: null });
     setSign("negative_is_out"); setError(null); setDone(null); setSaving(false);
   };
@@ -102,7 +104,9 @@ export function ImportStatementDialog({ open, onOpenChange, clientId, clientName
         name,
         rows: XLSX.utils.sheet_to_json<Cell[]>(wb.Sheets[name], { header: 1, raw: true, defval: null, blankrows: false }).slice(0, MAX_ROWS + 1),
       }));
-      const best = pickTransactionSheet(sheets);
+      const year = findYearHint(file.name, sheets);
+      setYearHint(year);
+      const best = pickTransactionSheet(sheets, year);
       setAutoSheet(best && wb.SheetNames.length > 1 ? best.name : null);
       loadSheet(wb, best?.name ?? wb.SheetNames[0]);
     } catch {
@@ -112,8 +116,8 @@ export function ImportStatementDialog({ open, onOpenChange, clientId, clientName
 
   const pdfResult = useMemo(() => (pdfPages ? parsePdfStatement(pdfPages, sign) : null), [pdfPages, sign]);
   const parsed = useMemo(
-    () => pdfResult ?? (rows.length ? parseLines(rows, headerRow, mapping, sign) : null),
-    [pdfResult, rows, headerRow, mapping, sign],
+    () => pdfResult ?? (rows.length ? parseLines(rows, headerRow, mapping, sign, yearHint) : null),
+    [pdfResult, rows, headerRow, mapping, sign, yearHint],
   );
   const prepared = useMemo(() => {
     if (!parsed) return [];
@@ -405,6 +409,16 @@ export function ImportStatementDialog({ open, onOpenChange, clientId, clientName
                   <p className="text-sm text-muted-foreground">
                     Opened the "{autoSheet}" sheet because it holds the transaction list. Other sheets can be chosen above.
                   </p>
+                )}
+                {workbook && yearHint && mapping.date !== null
+                  && rows.slice(headerRow + 1, headerRow + 50).some((r) => typeof r?.[mapping.date!] === "string" && /^\s*\d{1,2}[-/.]\d{1,2}\s*$/.test(String(r[mapping.date!])))
+                  && (mapping.period == null || prepared.length > 0) && (
+                  <Alert>
+                    <AlertTriangle className="h-4 w-4" />
+                    <AlertDescription>
+                      Some dates don't show a year (like "1/3"), so they were read as <strong>{yearHint}</strong>, taken from the file name or sheet title. Check the dates below.
+                    </AlertDescription>
+                  </Alert>
                 )}
                 {workbook && mappingOk && prepared.length === 0 && (
                   <Alert>

@@ -296,11 +296,37 @@ export function parseAmountCell(value: Cell): Cents | null {
   return negative ? -cents : cents;
 }
 
+/**
+ * The year a workbook is about, for dates written without one ("1/3"): taken
+ * from the file name ("Everyday_Moving_2024_P&L.xlsx"), else from the title
+ * rows at the top of its sheets ("Tax Year 2024"). Null when none names a year.
+ */
+export function findYearHint(fileName: string, sheets: { rows: Cell[][] }[]): number | null {
+  const pick = (v: unknown) => {
+    const m = String(v ?? "").match(/(?:^|[^0-9])((?:19[9]\d|20\d\d))(?![0-9])/);
+    return m ? +m[1] : null;
+  };
+  const fromName = pick(fileName);
+  if (fromName) return fromName;
+  for (const { rows } of sheets) {
+    for (const row of rows.slice(0, 6)) {
+      for (const cell of row ?? []) {
+        if (typeof cell !== "string") continue;
+        const y = pick(cell);
+        if (y) return y;
+      }
+    }
+  }
+  return null;
+}
+
 export function parseLines(
   rows: Cell[][],
   headerRow: number,
   map: ColumnMapping,
   sign: SignConvention = "negative_is_out",
+  /** Year for month-and-day dates when no Month/Year column gives one (see findYearHint). */
+  yearHint: number | null = null,
 ): ParseResult {
   const lines: ParsedLine[] = [];
   const errors: ParseResult["errors"] = [];
@@ -348,8 +374,9 @@ export function parseLines(
       continue;
     }
 
+    const periodCell = map.period != null ? parsePeriodCell(r[map.period]) : null;
     const date = parseDateCell(rawDate)
-      ?? (map.period != null ? parseYearlessDate(rawDate, parsePeriodCell(r[map.period])) : null);
+      ?? parseYearlessDate(rawDate, periodCell ?? (yearHint ? { year: yearHint } : null));
     // Rows with neither an amount nor a description carry nothing to import.
     if ((!date || !desc) && cents === null) { skipped++; continue; }
     if (!date) {
@@ -379,12 +406,15 @@ export function parseLines(
  * earlier sheet. Returns null when no sheet yields
  * any transaction.
  */
-export function pickTransactionSheet(sheets: { name: string; rows: Cell[][] }[]): { name: string; count: number } | null {
+export function pickTransactionSheet(
+  sheets: { name: string; rows: Cell[][] }[],
+  yearHint: number | null = null,
+): { name: string; count: number } | null {
   let best: { name: string; count: number; categorised: number; errors: number } | null = null;
   for (const { name, rows } of sheets) {
     if (!rows.length) continue;
     const h = findHeaderRow(rows);
-    const { lines, errors } = parseLines(rows, h, detectColumns(rows[h] ?? []));
+    const { lines, errors } = parseLines(rows, h, detectColumns(rows[h] ?? []), "negative_is_out", yearHint);
     if (!lines.length) continue;
     const categorised = lines.filter((l) => l.sheet).length;
     const better = !best
