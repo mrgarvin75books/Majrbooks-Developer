@@ -28,7 +28,7 @@ const InvoiceEditor = () => {
   const id = routeId && routeId !== "new" ? routeId : undefined;
   const [searchParams] = useSearchParams();
   const clientId = searchParams.get("clientId");
-  const { user } = useAuth();
+  const { user, firmId } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
   
@@ -71,7 +71,7 @@ const InvoiceEditor = () => {
     supabase
       .from("clients")
       .select("id, client_name, email")
-      .eq("user_id", user.id)
+      .eq("user_id", firmId)
       .order("client_name")
       .then(({ data, error }) => {
         if (error) console.error("Error loading clients:", error);
@@ -87,7 +87,7 @@ const InvoiceEditor = () => {
         .from("clients")
         .select("client_name, email")
         .eq("id", selectedId)
-        .eq("user_id", user.id)
+        .eq("user_id", firmId)
         .single();
 
       if (error) throw error;
@@ -102,7 +102,7 @@ const InvoiceEditor = () => {
           const { data: invitation } = await supabase
             .from("client_invitations")
             .select("client_user_id")
-            .eq("user_id", user.id)
+            .eq("user_id", firmId)
             .eq("client_email", data.email)
             .eq("status", "accepted")
             .not("client_user_id", "is", null)
@@ -127,7 +127,7 @@ const InvoiceEditor = () => {
         .from("invoices")
         .select("*")
         .eq("id", id)
-        .eq("user_id", user.id)
+        .eq("user_id", firmId)
         .single();
         
       if (invoiceError) throw invoiceError;
@@ -223,7 +223,7 @@ const InvoiceEditor = () => {
     setLoading(true);
     try {
       const invoiceData = {
-        user_id: user.id,
+        user_id: firmId,
         client_name: clientName,
         client_email: clientEmail || null,
         client_user_id: clientUserId, // Secure link to client's auth account
@@ -364,7 +364,7 @@ const InvoiceEditor = () => {
       const { data: clientData } = await supabase
         .from("clients")
         .select("*")
-        .eq("user_id", user?.id)
+        .eq("user_id", firmId)
         .eq("client_name", clientName)
         .maybeSingle();
 
@@ -372,7 +372,7 @@ const InvoiceEditor = () => {
       const { data: profile } = await supabase
         .from("profiles")
         .select("business_name, email")
-        .eq("id", user?.id)
+        .eq("id", firmId)
         .single();
 
       const businessInfo = profile

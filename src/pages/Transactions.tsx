@@ -40,7 +40,7 @@ interface ChartAccount {
 }
 
 const Transactions = () => {
-  const { user } = useAuth();
+  const { user, firmId } = useAuth();
   const { toast } = useToast();
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -71,13 +71,13 @@ const Transactions = () => {
         supabase
           .from("transactions")
           .select("*, categories(name, color), chart_of_accounts(name)")
-          .eq("user_id", user?.id)
+          .eq("user_id", firmId)
           .order("date", { ascending: false }),
-        supabase.from("categories").select("*").eq("user_id", user?.id),
+        supabase.from("categories").select("*").eq("user_id", firmId),
         supabase
           .from("chart_of_accounts")
           .select("id, name, account_type")
-          .eq("user_id", user?.id)
+          .eq("user_id", firmId)
           .eq("is_active", true)
           .order("name"),
       ]);
@@ -129,7 +129,7 @@ const Transactions = () => {
         ? "income" : "expense";
 
       return {
-        user_id: user.id,
+        user_id: firmId,
         type,
         amount,
         description: String(get(["description", "memo", "note", "details", "narration", "payee", "merchant", "name"]) ?? "Imported transaction"),
@@ -224,7 +224,7 @@ const Transactions = () => {
       } else {
         // Insert new transaction
         const { error } = await supabase.from("transactions").insert({
-          user_id: user?.id,
+          user_id: firmId,
           type: formData.type,
           amount: parseFloat(formData.amount),
           description: formData.description,

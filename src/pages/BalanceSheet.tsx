@@ -8,6 +8,7 @@ import { Calendar as CalendarIcon, Download, TrendingUp, TrendingDown } from "lu
 import { format, startOfMonth, endOfMonth, subMonths, subYears } from "date-fns";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
+import { getScopeOwnerId } from "@/lib/scopeOwner";
 import { useToast } from "@/hooks/use-toast";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -60,12 +61,13 @@ export default function BalanceSheet() {
   const fetchBalanceSheetData = async (asOfDate: Date): Promise<BalanceSheetData> => {
     const { data: user } = await supabase.auth.getUser();
     if (!user.user) throw new Error("Not authenticated");
+    const firmId = await getScopeOwnerId(user.user.id);
 
     // Fetch all accounts with their balances
     const { data: accounts, error } = await supabase
       .from("chart_of_accounts")
       .select("*")
-      .eq("user_id", user.user.id)
+      .eq("user_id", firmId)
       .eq("is_active", true);
 
     if (error) throw error;

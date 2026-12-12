@@ -19,7 +19,7 @@ interface RecurringInvoice {
 }
 
 export const UpcomingRecurringInvoices = () => {
-  const { user } = useAuth();
+  const { user, firmId } = useAuth();
   const [recurringInvoices, setRecurringInvoices] = useState<RecurringInvoice[]>([]);
   const [allInvoices, setAllInvoices] = useState<RecurringInvoice[]>([]);
   const [loading, setLoading] = useState(true);
@@ -37,7 +37,7 @@ export const UpcomingRecurringInvoices = () => {
       const { data, error } = await supabase
         .from("recurring_invoices")
         .select("id, client_name, amount, frequency, next_run_date, status")
-        .eq("user_id", user.id)
+        .eq("user_id", firmId)
         .eq("status", "active");
 
       if (error) throw error;

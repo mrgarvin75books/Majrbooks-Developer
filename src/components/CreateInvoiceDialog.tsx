@@ -39,7 +39,7 @@ export const CreateInvoiceDialog = ({
   clientUserId,
   onInvoiceCreated,
 }: CreateInvoiceDialogProps) => {
-  const { user } = useAuth();
+  const { user, firmId } = useAuth();
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -57,19 +57,19 @@ export const CreateInvoiceDialog = ({
   });
 
   const { data: taxRates } = useQuery({
-    queryKey: ["tax_rates", user?.id],
+    queryKey: ["tax_rates", firmId],
     queryFn: async () => {
-      if (!user?.id) return [];
+      if (!firmId) return [];
       const { data, error } = await supabase
         .from("tax_rates")
         .select("*")
-        .eq("user_id", user.id)
+        .eq("user_id", firmId)
         .eq("is_active", true)
         .order("name");
       if (error) throw error;
       return data || [];
     },
-    enabled: !!user?.id,
+    enabled: !!firmId,
   });
 
   // Calculate tax and total amount when subtotal or tax rate changes
@@ -108,7 +108,7 @@ export const CreateInvoiceDialog = ({
       const selectedTaxRate = taxRates?.find(rate => rate.id === formData.tax_rate_id);
       
       const { error } = await supabase.from("invoices").insert({
-        user_id: user.id,
+        user_id: firmId,
         client_name: clientName,
         client_email: clientEmail || null,
         client_user_id: clientUserId || null, // Secure link to client's auth account

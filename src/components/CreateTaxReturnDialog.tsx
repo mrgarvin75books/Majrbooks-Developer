@@ -16,7 +16,7 @@ interface CreateTaxReturnDialogProps {
 }
 
 export const CreateTaxReturnDialog = ({ clientId, onTaxReturnCreated }: CreateTaxReturnDialogProps) => {
-  const { user } = useAuth();
+  const { user, firmId } = useAuth();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [clients, setClients] = useState<any[]>([]);
@@ -35,7 +35,7 @@ export const CreateTaxReturnDialog = ({ clientId, onTaxReturnCreated }: CreateTa
     const { data } = await supabase
       .from("clients")
       .select("id, client_name")
-      .eq("user_id", user.id)
+      .eq("user_id", firmId)
       .order("client_name");
     setClients(data || []);
   };
@@ -65,7 +65,7 @@ export const CreateTaxReturnDialog = ({ clientId, onTaxReturnCreated }: CreateTa
       const { data: taxReturn, error: insertError } = await supabase
         .from("tax_returns")
         .insert({
-          user_id: user.id,
+          user_id: firmId,
           client_id: formData.client_id,
           tax_year: formData.tax_year,
           filing_type: formData.filing_type,

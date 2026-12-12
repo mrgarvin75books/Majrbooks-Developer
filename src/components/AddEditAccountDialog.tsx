@@ -77,7 +77,7 @@ const AddEditAccountDialog = ({
   account,
   onSuccess,
 }: AddEditAccountDialogProps) => {
-  const { user } = useAuth();
+  const { user, firmId } = useAuth();
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState({
@@ -135,7 +135,7 @@ const AddEditAccountDialog = ({
           .from("chart_of_accounts")
           .update(formData)
           .eq("id", account.id)
-          .eq("user_id", user.id);
+          .eq("user_id", firmId);
 
         if (error) throw error;
 
@@ -147,7 +147,7 @@ const AddEditAccountDialog = ({
         // Create new account
         const { error } = await supabase
           .from("chart_of_accounts")
-          .insert([{ ...formData, user_id: user.id }]);
+          .insert([{ ...formData, user_id: firmId }]);
 
         if (error) throw error;
 

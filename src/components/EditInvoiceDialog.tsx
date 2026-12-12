@@ -77,7 +77,7 @@ export const EditInvoiceDialog = ({
   onInvoiceUpdated,
   onInvoiceDeleted,
 }: EditInvoiceDialogProps) => {
-  const { user } = useAuth();
+  const { user, firmId } = useAuth();
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -97,19 +97,19 @@ export const EditInvoiceDialog = ({
   });
 
   const { data: taxRates } = useQuery({
-    queryKey: ["tax_rates", user?.id],
+    queryKey: ["tax_rates", firmId],
     queryFn: async () => {
-      if (!user?.id) return [];
+      if (!firmId) return [];
       const { data, error } = await supabase
         .from("tax_rates")
         .select("*")
-        .eq("user_id", user.id)
+        .eq("user_id", firmId)
         .eq("is_active", true)
         .order("name");
       if (error) throw error;
       return data || [];
     },
-    enabled: !!user?.id,
+    enabled: !!firmId,
   });
 
   // Calculate tax and total amount when subtotal or tax rate changes
@@ -204,7 +204,7 @@ export const EditInvoiceDialog = ({
           updated_at: new Date().toISOString(),
         })
         .eq("id", invoice.id)
-        .eq("user_id", user.id);
+        .eq("user_id", firmId);
 
       if (error) throw error;
 
@@ -240,7 +240,7 @@ export const EditInvoiceDialog = ({
         .from("invoices")
         .delete()
         .eq("id", invoice.id)
-        .eq("user_id", user.id);
+        .eq("user_id", firmId);
 
       if (error) throw error;
 

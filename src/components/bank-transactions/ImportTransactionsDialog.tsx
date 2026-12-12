@@ -90,7 +90,7 @@ function displayName(name: string) {
 const CATEGORY_COLORS = ["#10b981", "#ef4444", "#3b82f6", "#f59e0b", "#8b5cf6", "#ec4899", "#14b8a6", "#6366f1"];
 
 export const ImportTransactionsDialog = ({ open, onOpenChange, accountId, onSuccess }: Props) => {
-  const { user } = useAuth();
+  const { user, firmId } = useAuth();
   const [docs, setDocs] = useState<StorageDoc[]>([]);
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -141,7 +141,7 @@ export const ImportTransactionsDialog = ({ open, onOpenChange, accountId, onSucc
         const { data: existingCats, error: catErr } = await supabase
           .from("categories")
           .select("id, name")
-          .eq("user_id", user.id);
+          .eq("user_id", firmId);
         if (catErr) throw catErr;
         existingCats?.forEach((c) => categoryIds.set(c.name.toLowerCase(), c.id));
         const missing = [...wanted.entries()].filter(([name]) => !categoryIds.has(name.toLowerCase()));
@@ -150,7 +150,7 @@ export const ImportTransactionsDialog = ({ open, onOpenChange, accountId, onSucc
             .from("categories")
             .insert(
               missing.map(([name, type], i) => ({
-                user_id: user.id,
+                user_id: firmId,
                 name,
                 type,
                 color: CATEGORY_COLORS[i % CATEGORY_COLORS.length],
@@ -168,7 +168,7 @@ export const ImportTransactionsDialog = ({ open, onOpenChange, accountId, onSucc
       const { data: existing, error: exErr } = await supabase
         .from("transactions")
         .select("date, amount, description, type")
-        .eq("user_id", user.id)
+        .eq("user_id", firmId)
         .gte("date", dates[0])
         .lte("date", dates[dates.length - 1]);
       if (exErr) throw exErr;
@@ -192,7 +192,7 @@ export const ImportTransactionsDialog = ({ open, onOpenChange, accountId, onSucc
       for (let i = 0; i < toInsert.length; i += BATCH) {
         const { error } = await supabase.from("transactions").insert(
           toInsert.slice(i, i + BATCH).map((r) => ({
-            user_id: user.id,
+            user_id: firmId,
             date: r.date,
             description: r.description,
             amount: r.amount,
