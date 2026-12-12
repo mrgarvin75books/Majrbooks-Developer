@@ -159,7 +159,16 @@ async function linkForUser(
   if (matches.length === 0) {
     // No account yet: create one only if exactly one firm takes this email domain.
     const takers = active.filter((l) => canProvision(l, email));
-    if (takers.length !== 1) throw new PartnerError("not_authorized", `no linked MAJR Books user for ${email}`);
+    if (takers.length !== 1) {
+      // The detail is logged server-side only (partnerErrorBody). It says why no
+      // account was created: no firm takes this domain, or more than one does.
+      throw new PartnerError(
+        "not_authorized",
+        `no linked MAJR Books user for ${email}; firms auto-provisioning its domain: ${
+          takers.map((l) => l.partner_firm_id).join(",") || "none"
+        } (of ${active.length} active)`,
+      );
+    }
     return { link: takers[0], user: await resolveOrProvision(admin, takers[0], email, fullName, details) };
   }
   // The firm whose books this user actually works in.
