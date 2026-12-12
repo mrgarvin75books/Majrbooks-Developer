@@ -23,7 +23,13 @@ import {
   Loader2,
   FolderOpen,
   Eye,
+  CheckCircle2,
 } from "lucide-react";
+import {
+  parseTransactionFile,
+  isSpreadsheetFile,
+  type ParseResult,
+} from "@/lib/transactionImport";
 
 interface StorageDoc {
   name: string;
@@ -81,7 +87,9 @@ function displayName(name: string) {
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
-export const ImportTransactionsDialog = ({ open, onOpenChange }: Props) => {
+const CATEGORY_COLORS = ["#10b981", "#ef4444", "#3b82f6", "#f59e0b", "#8b5cf6", "#ec4899", "#14b8a6", "#6366f1"];
+
+export const ImportTransactionsDialog = ({ open, onOpenChange, accountId, onSuccess }: Props) => {
   const { user } = useAuth();
   const [docs, setDocs] = useState<StorageDoc[]>([]);
   const [loading, setLoading] = useState(false);
@@ -89,6 +97,130 @@ export const ImportTransactionsDialog = ({ open, onOpenChange }: Props) => {
   const [isDragging, setIsDragging] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
+  const [parsed, setParsed] = useState<ParseResult | null>(null);
+  const [parseError, setParseError] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
+
+  const resetImport = () => {
+    setPendingFile(null);
+    setParsed(null);
+    setParseError(null);
+  };
+
+  useEffect(() => {
+    if (!open) resetImport();
+  }, [open]);
+
+  const handleSelectFile = async (file: File) => {
+    resetImport();
+    if (!isSpreadsheetFile(file.name)) {
+      // PDFs, images etc. are kept as documents only
+      handleUpload(file);
+      return;
+    }
+    setPendingFile(file);
+    try {
+      setParsed(await parseTransactionFile(file));
+    } catch (err) {
+      setParseError((err as Error)?.message || "Could not read this file");
+    }
+  };
+
+  const handleImport = async () => {
+    if (!user || !parsed || !pendingFile) return;
+    setImporting(true);
+    try {
+      const rows = parsed.transactions;
+
+      // 1. Map category names to category ids, creating any that are missing
+      const categoryIds = new Map<string, string>();
+      const wanted = new Map<string, "income" | "expense">();
+      rows.forEach((r) => r.category && !wanted.has(r.category) && wanted.set(r.category, r.type));
+      if (wanted.size > 0) {
+        const { data: existingCats, error: catErr } = await supabase
+          .from("categories")
+          .select("id, name")
+          .eq("user_id", user.id);
+        if (catErr) throw catErr;
+        existingCats?.forEach((c) => categoryIds.set(c.name.toLowerCase(), c.id));
+        const missing = [...wanted.entries()].filter(([name]) => !categoryIds.has(name.toLowerCase()));
+        if (missing.length > 0) {
+          const { data: created, error: createErr } = await supabase
+            .from("categories")
+            .insert(
+              missing.map(([name, type], i) => ({
+                user_id: user.id,
+                name,
+                type,
+                color: CATEGORY_COLORS[i % CATEGORY_COLORS.length],
+              }))
+            )
+            .select("id, name");
+          if (createErr) throw createErr;
+          created?.forEach((c) => categoryIds.set(c.name.toLowerCase(), c.id));
+        }
+      }
+
+      // 2. Skip rows that are already in the books (so re-uploading the same file is safe).
+      //    Identical rows inside the file (e.g. three $2.50 ATM fees on one day) are kept.
+      const dates = rows.map((r) => r.date).sort();
+      const { data: existing, error: exErr } = await supabase
+        .from("transactions")
+        .select("date, amount, description, type")
+        .eq("user_id", user.id)
+        .gte("date", dates[0])
+        .lte("date", dates[dates.length - 1]);
+      if (exErr) throw exErr;
+      const key = (r: { date: string; amount: number; description: string; type: string }) =>
+        `${r.date}|${Number(r.amount).toFixed(2)}|${r.description.trim().toLowerCase()}|${r.type}`;
+      const existingCounts = new Map<string, number>();
+      existing?.forEach((r) => existingCounts.set(key(r), (existingCounts.get(key(r)) || 0) + 1));
+
+      const toInsert = rows.filter((r) => {
+        const k = key(r);
+        const n = existingCounts.get(k) || 0;
+        if (n > 0) {
+          existingCounts.set(k, n - 1);
+          return false;
+        }
+        return true;
+      });
+
+      // 3. Insert in batches
+      const BATCH = 500;
+      for (let i = 0; i < toInsert.length; i += BATCH) {
+        const { error } = await supabase.from("transactions").insert(
+          toInsert.slice(i, i + BATCH).map((r) => ({
+            user_id: user.id,
+            date: r.date,
+            description: r.description,
+            amount: r.amount,
+            type: r.type,
+            category_id: r.category ? categoryIds.get(r.category.toLowerCase()) ?? null : null,
+            account_id: accountId ?? null,
+          }))
+        );
+        if (error) throw error;
+      }
+
+      // 4. Keep a copy of the source file with the other statements (non-blocking)
+      handleUpload(pendingFile, true);
+
+      const dupes = rows.length - toInsert.length;
+      toast.success(
+        `Imported ${toInsert.length} transaction${toInsert.length !== 1 ? "s" : ""}` +
+          (dupes > 0 ? ` (${dupes} already existed and were skipped)` : "")
+      );
+      onSuccess?.(toInsert.length);
+      resetImport();
+      onOpenChange(false);
+    } catch (err) {
+      toast.error("Import failed: " + ((err as Error)?.message || "Unknown error"));
+    } finally {
+      setImporting(false);
+    }
+  };
 
   const storagePath = user ? `${user.id}` : null;
 
@@ -131,7 +263,7 @@ export const ImportTransactionsDialog = ({ open, onOpenChange }: Props) => {
     }
   };
 
-  const handleUpload = async (file: File) => {
+  const handleUpload = async (file: File, silent = false) => {
     if (!user || !storagePath) return;
     setUploading(true);
     try {
@@ -142,10 +274,10 @@ export const ImportTransactionsDialog = ({ open, onOpenChange }: Props) => {
       const path = `${storagePath}/${Date.now()}_${safeName}`;
       const { error } = await supabase.storage.from(BUCKET).upload(path, file);
       if (error) throw error;
-      toast.success(`"${file.name}" uploaded`);
+      if (!silent) toast.success(`"${file.name}" uploaded`);
       loadDocs();
     } catch (err: any) {
-      toast.error("Upload failed: " + (err?.message || "Unknown error"));
+      if (!silent) toast.error("Upload failed: " + (err?.message || "Unknown error"));
     } finally {
       setUploading(false);
     }
@@ -198,7 +330,7 @@ export const ImportTransactionsDialog = ({ open, onOpenChange }: Props) => {
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
-    if (f) handleUpload(f);
+    if (f) handleSelectFile(f);
     e.target.value = "";
   };
 
@@ -206,7 +338,7 @@ export const ImportTransactionsDialog = ({ open, onOpenChange }: Props) => {
     e.preventDefault();
     setIsDragging(false);
     const f = e.dataTransfer.files[0];
-    if (f) handleUpload(f);
+    if (f) handleSelectFile(f);
   }, [user]);
 
   return (
@@ -214,7 +346,7 @@ export const ImportTransactionsDialog = ({ open, onOpenChange }: Props) => {
       <DialogContent className="sm:max-w-[640px] max-h-[88vh] flex flex-col gap-0 p-0 overflow-hidden">
         <DialogHeader className="px-6 pt-5 pb-4 border-b border-border flex-shrink-0">
           <div className="flex items-center justify-between">
-            <DialogTitle className="text-base">Bank Statements & Documents</DialogTitle>
+            <DialogTitle className="text-base">Import Transactions</DialogTitle>
             <span className="text-xs text-muted-foreground">{docs.length} file{docs.length !== 1 ? "s" : ""}</span>
           </div>
         </DialogHeader>
@@ -255,12 +387,80 @@ export const ImportTransactionsDialog = ({ open, onOpenChange }: Props) => {
                 <div className="text-center">
                   <p className="font-semibold text-sm">Drag & drop or click to upload</p>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    PDF, CSV, Excel, Word, images — any bank statement or financial document
+                    CSV or Excel files are imported as transactions. PDFs and images are saved as documents.
                   </p>
                 </div>
               </>
             )}
           </div>
+
+          {/* Import preview */}
+          {pendingFile && (parsed || parseError) && (
+            <div className="border border-border rounded-xl p-4 space-y-3">
+              <div className="flex items-center gap-2">
+                <FileSpreadsheet className="h-5 w-5 text-green-600" />
+                <p className="text-sm font-semibold truncate flex-1">{pendingFile.name}</p>
+                <Button variant="ghost" size="sm" onClick={resetImport} disabled={importing}>
+                  Cancel
+                </Button>
+              </div>
+              {parseError ? (
+                <p className="text-sm text-destructive">{parseError}</p>
+              ) : parsed && (
+                <>
+                  <div className="grid grid-cols-3 gap-3 text-center">
+                    <div className="rounded-lg bg-muted/50 p-2">
+                      <p className="text-lg font-semibold">{parsed.transactions.length}</p>
+                      <p className="text-xs text-muted-foreground">Transactions</p>
+                    </div>
+                    <div className="rounded-lg bg-green-50 p-2">
+                      <p className="text-lg font-semibold text-green-700">
+                        ${parsed.transactions.filter((t) => t.type === "income").reduce((s, t) => s + t.amount, 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </p>
+                      <p className="text-xs text-muted-foreground">Money in</p>
+                    </div>
+                    <div className="rounded-lg bg-red-50 p-2">
+                      <p className="text-lg font-semibold text-red-700">
+                        ${parsed.transactions.filter((t) => t.type === "expense").reduce((s, t) => s + t.amount, 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </p>
+                      <p className="text-xs text-muted-foreground">Money out</p>
+                    </div>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    From sheet "{parsed.sheetName}"
+                    {(() => {
+                      const ds = parsed.transactions.map((t) => t.date).sort();
+                      return ` · ${ds[0]} to ${ds[ds.length - 1]}`;
+                    })()}
+                    {parsed.skippedRows > 0 && ` · ${parsed.skippedRows} row(s) without a date/amount skipped`}
+                  </p>
+                  <div className="max-h-40 overflow-y-auto border border-border rounded-md">
+                    <table className="w-full text-xs">
+                      <tbody>
+                        {parsed.transactions.slice(0, 8).map((t, i) => (
+                          <tr key={i} className="border-b border-border last:border-0">
+                            <td className="px-2 py-1 whitespace-nowrap">{t.date}</td>
+                            <td className="px-2 py-1 truncate max-w-[220px]">{t.description}</td>
+                            <td className="px-2 py-1 text-muted-foreground truncate max-w-[140px]">{t.category}</td>
+                            <td className={cn("px-2 py-1 text-right whitespace-nowrap", t.type === "income" ? "text-green-700" : "text-red-700")}>
+                              {t.type === "income" ? "+" : "-"}${t.amount.toFixed(2)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <Button className="w-full" onClick={handleImport} disabled={importing}>
+                    {importing ? (
+                      <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> Importing…</>
+                    ) : (
+                      <><CheckCircle2 className="h-4 w-4 mr-2" /> Import {parsed.transactions.length} transactions</>
+                    )}
+                  </Button>
+                </>
+              )}
+            </div>
+          )}
 
           {/* Document List */}
           {loading ? (
