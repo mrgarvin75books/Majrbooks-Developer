@@ -39,7 +39,7 @@ const RecordPaymentDialog = ({
   onOpenChange,
   onSuccess,
 }: RecordPaymentDialogProps) => {
-  const { user } = useAuth();
+  const { user, firmId } = useAuth();
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState({
@@ -80,7 +80,7 @@ const RecordPaymentDialog = ({
     try {
       const { data: paymentData, error } = await supabase.from("invoice_payments").insert({
         invoice_id: invoice.id,
-        user_id: user.id,
+        user_id: firmId,
         payment_date: formData.payment_date,
         amount: paymentAmount,
         payment_method: formData.payment_method,
@@ -95,7 +95,7 @@ const RecordPaymentDialog = ({
           body: {
             paymentId: paymentData.id,
             invoiceId: invoice.id,
-            userId: user.id,
+            userId: firmId,
           },
         }).catch((err) => console.error("Error triggering payment workflow:", err));
       }

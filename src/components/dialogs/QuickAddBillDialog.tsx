@@ -15,7 +15,7 @@ interface QuickAddBillDialogProps {
 }
 
 export const QuickAddBillDialog = ({ open, onOpenChange }: QuickAddBillDialogProps) => {
-  const { user } = useAuth();
+  const { user, firmId } = useAuth();
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState({
     vendor: "",
@@ -43,7 +43,7 @@ export const QuickAddBillDialog = ({ open, onOpenChange }: QuickAddBillDialogPro
 
     try {
       const { error } = await supabase.from("bills").insert({
-        user_id: user.id,
+        user_id: firmId,
         vendor_name: formData.vendor,
         amount: amount,
         due_date: formData.due_date,

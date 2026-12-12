@@ -57,7 +57,7 @@ interface ChartAccount {
 
 const ChartOfAccounts = () => {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, firmId } = useAuth();
   const { toast } = useToast();
   const [accounts, setAccounts] = useState<ChartAccount[]>([]);
   const [filteredAccounts, setFilteredAccounts] = useState<ChartAccount[]>([]);
@@ -87,7 +87,7 @@ const ChartOfAccounts = () => {
       const { data, error } = await supabase
         .from("chart_of_accounts")
         .select("*")
-        .eq("user_id", user?.id)
+        .eq("user_id", firmId)
         .order("account_type", { ascending: true })
         .order("name", { ascending: true });
 
@@ -134,7 +134,7 @@ const ChartOfAccounts = () => {
         .from("chart_of_accounts")
         .delete()
         .eq("id", id)
-        .eq("user_id", user?.id);
+        .eq("user_id", firmId);
 
       if (error) throw error;
 
@@ -158,7 +158,7 @@ const ChartOfAccounts = () => {
         .from("chart_of_accounts")
         .delete()
         .in("id", selectedAccounts)
-        .eq("user_id", user?.id);
+        .eq("user_id", firmId);
 
       if (error) throw error;
 
@@ -183,7 +183,7 @@ const ChartOfAccounts = () => {
         .from("chart_of_accounts")
         .update({ is_active: activate })
         .in("id", selectedAccounts)
-        .eq("user_id", user?.id);
+        .eq("user_id", firmId);
 
       if (error) throw error;
 
@@ -208,7 +208,7 @@ const ChartOfAccounts = () => {
         .from("chart_of_accounts")
         .update({ quickbooks_balance: newBalance })
         .eq("id", id)
-        .eq("user_id", user?.id);
+        .eq("user_id", firmId);
 
       if (error) throw error;
 
@@ -330,7 +330,7 @@ const ChartOfAccounts = () => {
         if (!name || !account_type || !detail_type) continue;
 
         accountsToImport.push({
-          user_id: user?.id,
+          user_id: firmId,
           name,
           account_type,
           detail_type,

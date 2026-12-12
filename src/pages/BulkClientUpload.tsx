@@ -34,7 +34,7 @@ export default function BulkClientUpload() {
     failed: number;
     errors: ValidationError[];
   } | null>(null);
-  const { user } = useAuth();
+  const { user, firmId } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
 
@@ -195,7 +195,7 @@ export default function BulkClientUpload() {
           const { data: existingClients, error: fetchError } = await supabase
             .from("clients")
             .select("id, email, client_name")
-            .eq("user_id", user.id);
+            .eq("user_id", firmId);
 
           if (fetchError) throw fetchError;
 
@@ -217,7 +217,7 @@ export default function BulkClientUpload() {
                 .from("clients")
                 .update({
                   ...client,
-                  user_id: user.id,
+                  user_id: firmId,
                   status: 'active'
                 })
                 .eq("id", existingClient.id);
@@ -230,7 +230,7 @@ export default function BulkClientUpload() {
                 .from("clients")
                 .insert({
                   ...client,
-                  user_id: user.id,
+                  user_id: firmId,
                   status: 'active'
                 });
 

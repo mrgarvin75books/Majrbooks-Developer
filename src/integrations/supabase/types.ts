@@ -757,9 +757,11 @@ export type Database = {
       clients: {
         Row: {
           address: string | null
+          assigned_staff_id: string | null
           business_name: string | null
           client_name: string
           client_number: string | null
+          client_type: string | null
           contact_name: string | null
           created_at: string
           email: string | null
@@ -774,8 +776,10 @@ export type Database = {
         }
         Insert: {
           address?: string | null
+          assigned_staff_id?: string | null
           business_name?: string | null
           client_name: string
+          client_type?: string | null
           client_number?: string | null
           contact_name?: string | null
           created_at?: string
@@ -791,8 +795,10 @@ export type Database = {
         }
         Update: {
           address?: string | null
+          assigned_staff_id?: string | null
           business_name?: string | null
           client_name?: string
+          client_type?: string | null
           client_number?: string | null
           contact_name?: string | null
           created_at?: string
@@ -3949,6 +3955,17 @@ export type Database = {
         }
         Returns: Json
       }
+      my_firm: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          firm_name: string
+          firm_owner_id: string
+          is_owner: boolean
+          my_role: string
+          owner_email: string | null
+          team_member_id: string | null
+        }[]
+      }
       my_permissions: { Args: { p_business_id: string }; Returns: string[] }
       account_balances: {
         Args: { p_business_id: string; p_to: string; p_from?: string }
@@ -3979,6 +3996,7 @@ export type Database = {
           status: string | null
         }[]
       }
+      claim_team_membership: { Args: Record<PropertyKey, never>; Returns: number }
       current_business: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -3990,6 +4008,14 @@ export type Database = {
         }[]
       }
       delete_draft_entry: { Args: { p_entry_id: string }; Returns: undefined }
+      firm_dashboard: {
+        Args: { p_tax_year?: number | null; p_only_mine?: boolean }
+        Returns: Json
+      }
+      firm_staff: {
+        Args: Record<PropertyKey, never>
+        Returns: { email: string; name: string; role: string; user_id: string }[]
+      }
       ledger_integrity: {
         Args: { p_business_id: string }
         Returns: { check_name: string; detail: string; ok: boolean }[]

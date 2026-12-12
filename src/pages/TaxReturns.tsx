@@ -16,7 +16,7 @@ import { MoreHorizontal, FileText, Download, Calendar, Edit, Send, Eye, External
 import { format } from "date-fns";
 
 const TaxReturns = () => {
-  const { user } = useAuth();
+  const { user, firmId } = useAuth();
   const [loading, setLoading] = useState(true);
   const [taxReturns, setTaxReturns] = useState<any[]>([]);
   const [statusFilter, setStatusFilter] = useState<string>("all");
@@ -38,7 +38,7 @@ const TaxReturns = () => {
             contact_name
           )
         `)
-        .eq("user_id", user.id)
+        .eq("user_id", firmId)
         .order("deadline", { ascending: true });
 
       if (statusFilter !== "all") {

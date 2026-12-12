@@ -12,6 +12,7 @@ import { Download, Filter, CalendarIcon, TrendingUp } from "lucide-react";
 import { format, startOfMonth, endOfMonth, subMonths, startOfQuarter, endOfQuarter, startOfYear, endOfYear } from "date-fns";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
+import { getScopeOwnerId } from "@/lib/scopeOwner";
 import { useToast } from "@/hooks/use-toast";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
 import jsPDF from "jspdf";
@@ -85,12 +86,13 @@ export default function CashFlow() {
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
+      const firmId = await getScopeOwnerId(user.id);
 
       // Fetch profile for business name
       const { data: profile } = await supabase
         .from("profiles")
         .select("business_name")
-        .eq("id", user.id)
+        .eq("id", firmId)
         .maybeSingle();
 
       if (profile?.business_name) {
@@ -101,7 +103,7 @@ export default function CashFlow() {
       const { data: transactions, error: transError } = await supabase
         .from("transactions")
         .select("*, chart_of_accounts!transactions_account_id_fkey(account_type, detail_type)")
-        .eq("user_id", user.id)
+        .eq("user_id", firmId)
         .gte("date", format(dateRange.from, "yyyy-MM-dd"))
         .lte("date", format(dateRange.to, "yyyy-MM-dd"));
 
@@ -111,7 +113,7 @@ export default function CashFlow() {
       const { data: previousTransactions } = await supabase
         .from("transactions")
         .select("amount, type")
-        .eq("user_id", user.id)
+        .eq("user_id", firmId)
         .lt("date", format(dateRange.from, "yyyy-MM-dd"));
 
       let startingBalance = 0;
@@ -280,6 +282,7 @@ export default function CashFlow() {
     try {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) throw new Error("Not authenticated");
+      const firmId = await getScopeOwnerId(session.user.id);
 
       // Get historical data for the past 6 months
       const historicalData = [];
@@ -291,7 +294,7 @@ export default function CashFlow() {
         const { data: transactions } = await supabase
           .from("transactions")
           .select("amount, type")
-          .eq("user_id", session.user.id)
+          .eq("user_id", firmId)
           .gte("date", format(monthStart, "yyyy-MM-dd"))
           .lte("date", format(monthEnd, "yyyy-MM-dd"));
 

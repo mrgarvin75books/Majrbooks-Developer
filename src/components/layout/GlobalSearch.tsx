@@ -8,7 +8,6 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCurrentBusiness } from "@/hooks/useCurrentBusiness";
-import { getScopeOwnerId } from "@/lib/scopeOwner";
 import { formatMoney, toCents } from "@/lib/money";
 import type { NavSection } from "./navigation";
 import { flattenNav } from "./navigation";
@@ -38,7 +37,7 @@ export function GlobalSearch({
   trigger?: (open: () => void) => React.ReactNode;
 }) {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, firmId } = useAuth();
   const { business } = useCurrentBusiness();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -65,17 +64,17 @@ export function GlobalSearch({
   }, [sections]);
 
   const { data: records } = useQuery({
-    queryKey: ["global-search", business?.business_id, term],
+    queryKey: ["global-search", firmId, business?.business_id, term],
     enabled: open && !!user && term.length >= 2,
     staleTime: 30_000,
     queryFn: async () => {
       const like = `%${term}%`;
-      const ownerId = await getScopeOwnerId(user!.id);
+      const ownerId = firmId!;
       const [cli, inv, acc] = await Promise.all([
         supabase.from("clients").select("id, client_name, email")
           .eq("user_id", ownerId).or(`client_name.ilike.${like},email.ilike.${like}`).limit(6),
         supabase.from("invoices").select("id, invoice_number, client_name, amount, status")
-          .eq("user_id", user!.id).or(`invoice_number.ilike.${like},client_name.ilike.${like}`)
+          .eq("user_id", ownerId).or(`invoice_number.ilike.${like},client_name.ilike.${like}`)
           .order("issue_date", { ascending: false }).limit(6),
         business
           ? supabase.from("chart_of_accounts").select("id, name, account_number")

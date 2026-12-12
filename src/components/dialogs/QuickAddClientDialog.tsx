@@ -27,7 +27,7 @@ interface QuickAddClientDialogProps {
 
 export const QuickAddClientDialog = ({ open, onOpenChange }: QuickAddClientDialogProps) => {
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const { user } = useAuth();
+  const { user, firmId } = useAuth();
 
   const form = useForm<ClientFormData>({
     resolver: zodResolver(clientSchema),
@@ -49,7 +49,7 @@ export const QuickAddClientDialog = ({ open, onOpenChange }: QuickAddClientDialo
 
     try {
       const { error } = await supabase.from("clients").insert({
-        user_id: user.id,
+        user_id: firmId,
         client_name: data.client_name,
         email: data.email || null,
         phone: data.phone || null,
