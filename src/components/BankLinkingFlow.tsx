@@ -48,7 +48,7 @@ const mockAccounts = [
 ];
 
 export const BankLinkingFlow = ({ open, onOpenChange, onSuccess, clientId }: BankLinkingFlowProps) => {
-  const { user } = useAuth();
+  const { user, firmId } = useAuth();
   const [step, setStep] = useState<BankLinkingStep>("intro");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedBank, setSelectedBank] = useState("");
@@ -102,7 +102,7 @@ export const BankLinkingFlow = ({ open, onOpenChange, onSuccess, clientId }: Ban
           .from("client_bank_accounts")
           .insert({
             client_id: clientId || user.id, // Use clientId if provided, otherwise use user.id as a fallback
-            user_id: user.id,
+            user_id: firmId,
             institution_name: bankName,
             account_name: account.name,
             account_type: account.type,

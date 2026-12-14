@@ -24,36 +24,36 @@ import { ChevronDown, SlidersHorizontal } from "lucide-react";
 import { format } from "date-fns";
 
 const SalesTaxSummary = () => {
-  const { user } = useAuth();
+  const { user, firmId } = useAuth();
   const [startDate, setStartDate] = useState<Date>(new Date(new Date().getFullYear(), 0, 1));
   const [endDate, setEndDate] = useState<Date>(new Date(new Date().getFullYear(), 11, 31));
   const [filtersApplied, setFiltersApplied] = useState(false);
 
   const { data: profile } = useQuery({
-    queryKey: ["profile", user?.id],
+    queryKey: ["profile", firmId],
     queryFn: async () => {
-      if (!user?.id) return null;
+      if (!firmId) return null;
       const { data, error } = await supabase
         .from("profiles")
         .select("business_name")
-        .eq("id", user.id)
+        .eq("id", firmId)
         .maybeSingle();
       if (error) throw error;
       return data;
     },
-    enabled: !!user?.id,
+    enabled: !!firmId,
   });
 
   // Fetch sales tax data from invoices
   const { data: salesTaxData, isLoading } = useQuery({
-    queryKey: ["sales_tax_summary", user?.id, startDate, endDate],
+    queryKey: ["sales_tax_summary", firmId, startDate, endDate],
     queryFn: async () => {
-      if (!user?.id) return [];
+      if (!firmId) return [];
       
       const { data, error } = await supabase
         .from("invoices")
         .select("*")
-        .eq("user_id", user.id)
+        .eq("user_id", firmId)
         .gte("issue_date", format(startDate, "yyyy-MM-dd"))
         .lte("issue_date", format(endDate, "yyyy-MM-dd"))
         .not("tax_name", "is", null);
@@ -77,7 +77,7 @@ const SalesTaxSummary = () => {
 
       return Object.values(taxGroups);
     },
-    enabled: !!user?.id,
+    enabled: !!firmId,
   });
 
   const totalBilled = (salesTaxData as any[] || []).reduce(

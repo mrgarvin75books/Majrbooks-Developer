@@ -25,6 +25,7 @@ import {
   ArrowDown,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { getScopeOwnerId } from "@/lib/scopeOwner";
 import { format, startOfYear, endOfYear, startOfQuarter, endOfQuarter, subYears } from "date-fns";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -53,12 +54,13 @@ const RevenueByClient = () => {
     queryFn: async () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error("Not authenticated");
+      const firmId = await getScopeOwnerId(user.id);
 
       // Fetch invoices within date range
       const { data: invoices, error } = await supabase
         .from("invoices")
         .select("client_name, amount, issue_date")
-        .eq("user_id", user.id)
+        .eq("user_id", firmId)
         .gte("issue_date", format(dateRange.start, "yyyy-MM-dd"))
         .lte("issue_date", format(dateRange.end, "yyyy-MM-dd"))
         .in("status", ["paid", "sent"]);

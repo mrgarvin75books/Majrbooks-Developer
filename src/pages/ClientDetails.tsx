@@ -2,18 +2,18 @@ import { useEffect, useState, useRef } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
-import { getScopeOwnerId } from "@/lib/scopeOwner";
 import Layout from "@/components/Layout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { ArrowLeft, Mail, Phone, Building, MapPin, User, FileText, Calendar, Download, FileSpreadsheet, DollarSign, Plus, Upload, Trash2, File, FileImage, Loader2, FolderOpen, Folder, FolderPlus, ChevronRight, Pencil, Eye, ExternalLink, FolderInput, ArrowUp } from "lucide-react";
+import { ArrowLeft, Mail, Phone, Building, MapPin, User, FileText, Calendar, Download, FileSpreadsheet, DollarSign, Plus, Upload, Trash2, File, FileImage, Loader2, FolderOpen, Folder, FolderPlus, ChevronRight, Pencil, Eye, ExternalLink, FolderInput, ArrowUp, Users, Briefcase, Hash } from "lucide-react";
 import { format } from "date-fns";
 import { CreateInvoiceDialog } from "@/components/CreateInvoiceDialog";
 import { EditInvoiceDialog } from "@/components/EditInvoiceDialog";
 import { RecurringInvoiceDialog } from "@/components/RecurringInvoiceDialog";
 import { EditClientDialog } from "@/components/EditClientDialog";
+import { AssignStaffSelect } from "@/components/firm/AssignStaffSelect";
 import { ClientTransactionsCard } from "@/components/clients/ClientTransactionsCard";
 import {
   DropdownMenu,
@@ -48,6 +48,10 @@ interface Client {
   notes: string | null;
   created_at: string;
   updated_at: string;
+  client_number?: string | null;
+  /** Present once the firm-workspace migration is installed. */
+  assigned_staff_id?: string | null;
+  client_type?: string | null;
 }
 
 interface Invoice {
@@ -63,7 +67,7 @@ interface Invoice {
 
 const ClientDetails = () => {
   const { id } = useParams<{ id: string }>();
-  const { user } = useAuth();
+  const { user, firmId } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
   const [client, setClient] = useState<Client | null>(null);
@@ -104,7 +108,7 @@ const ClientDetails = () => {
 
     setLoading(true);
     try {
-      const resolvedOwnerId = await getScopeOwnerId(user.id);
+      const resolvedOwnerId = firmId ?? user.id;
       setOwnerId(resolvedOwnerId);
 
       // Load client details, scoped to this firm (owner or the team they belong to)
@@ -510,6 +514,38 @@ const ClientDetails = () => {
               <CardDescription>Additional details and management</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
+              {"assigned_staff_id" in client && (
+                <div className="flex items-center gap-3">
+                  <Users className="h-4 w-4 text-muted-foreground" />
+                  <div>
+                    <p className="text-sm font-medium">Assigned Staff</p>
+                    <AssignStaffSelect
+                      clientId={client.id}
+                      assignedStaffId={client.assigned_staff_id ?? null}
+                      onChanged={(staffId) => setClient((c) => (c ? { ...c, assigned_staff_id: staffId } : c))}
+                      className="mt-1 h-8 w-[220px] text-sm"
+                    />
+                  </div>
+                </div>
+              )}
+              {client.client_type && (
+                <div className="flex items-center gap-3">
+                  <Briefcase className="h-4 w-4 text-muted-foreground" />
+                  <div>
+                    <p className="text-sm font-medium">Client Type</p>
+                    <p className="text-sm text-muted-foreground">{client.client_type}</p>
+                  </div>
+                </div>
+              )}
+              {client.client_number && (
+                <div className="flex items-center gap-3">
+                  <Hash className="h-4 w-4 text-muted-foreground" />
+                  <div>
+                    <p className="text-sm font-medium">Client ID</p>
+                    <p className="text-sm text-muted-foreground">{client.client_number}</p>
+                  </div>
+                </div>
+              )}
               {client.lead_accountant && (
                 <div className="flex items-center gap-3">
                   <User className="h-4 w-4 text-muted-foreground" />

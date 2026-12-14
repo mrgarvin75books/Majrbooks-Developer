@@ -25,7 +25,7 @@ interface InvoiceTemplateBuilderProps {
 }
 
 export const InvoiceTemplateBuilder = ({ onSave, templateId }: InvoiceTemplateBuilderProps) => {
-  const { user } = useAuth();
+  const { user, firmId } = useAuth();
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
   const [clients, setClients] = useState<any[]>([]);
@@ -73,7 +73,7 @@ export const InvoiceTemplateBuilder = ({ onSave, templateId }: InvoiceTemplateBu
     const { data } = await supabase
       .from("clients")
       .select("*")
-      .eq("user_id", user?.id);
+      .eq("user_id", firmId);
     if (data) setClients(data);
   };
 
@@ -136,7 +136,7 @@ export const InvoiceTemplateBuilder = ({ onSave, templateId }: InvoiceTemplateBu
         .from("invoice_templates")
         .upsert({
           id: templateId,
-          user_id: user?.id,
+          user_id: firmId,
           ...templateData,
         })
         .select()

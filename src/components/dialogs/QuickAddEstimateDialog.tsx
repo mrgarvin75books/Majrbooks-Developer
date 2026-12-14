@@ -17,7 +17,7 @@ interface QuickAddEstimateDialogProps {
 }
 
 export const QuickAddEstimateDialog = ({ open, onOpenChange }: QuickAddEstimateDialogProps) => {
-  const { user } = useAuth();
+  const { user, firmId } = useAuth();
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState({
     client_id: "",
@@ -28,18 +28,18 @@ export const QuickAddEstimateDialog = ({ open, onOpenChange }: QuickAddEstimateD
   });
 
   const { data: clients } = useQuery({
-    queryKey: ["clients", user?.id],
+    queryKey: ["clients", firmId],
     queryFn: async () => {
-      if (!user?.id) return [];
+      if (!firmId) return [];
       const { data, error } = await supabase
         .from("clients")
         .select("id, client_name, email")
-        .eq("user_id", user.id)
+        .eq("user_id", firmId)
         .order("client_name");
       if (error) throw error;
       return data || [];
     },
-    enabled: !!user?.id && open,
+    enabled: !!firmId && open,
   });
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -64,7 +64,7 @@ export const QuickAddEstimateDialog = ({ open, onOpenChange }: QuickAddEstimateD
       
       // Create as a draft invoice with "estimate" reference
       const { error } = await supabase.from("invoices").insert({
-        user_id: user.id,
+        user_id: firmId,
         client_name: selectedClient?.client_name || "Unknown",
         client_email: selectedClient?.email || null,
         invoice_number: `EST-${Date.now()}`,

@@ -238,7 +238,7 @@ const SortableItem = ({
 };
 
 const Layout = ({ children }: LayoutProps) => {
-  const { signOut, user, subscriptionTier, subscribed, isTrial, trialDaysRemaining, isAdmin, isClient, isStaff, isOwner, loading } = useAuth();
+  const { signOut, user, subscriptionTier, subscribed, isTrial, trialDaysRemaining, isAdmin, isClient, isStaff, isOwner, loading, firm } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const { canKeepBooks } = useCurrentBusiness();
@@ -522,7 +522,7 @@ const Layout = ({ children }: LayoutProps) => {
           label: "Bookkeeping",
           icon: BookOpen,
           subItems: [
-            { path: "/bookkeeping", label: "Overview" },
+            { path: "/bookkeeping", label: "Firm dashboard" },
             { path: "/bank-transactions", label: "Bank Transactions" },
             { path: "/bank-reconciliation", label: "Reconciliation" },
             { path: "/journal-entries", label: "Journal Entries" },
@@ -1125,6 +1125,9 @@ const Layout = ({ children }: LayoutProps) => {
                     <div className="flex flex-col">
                       <span className="text-sm font-medium">{profile?.full_name || "User"}</span>
                       <span className="text-xs text-muted-foreground">{user?.email}</span>
+                      {isStaff && firm && !firm.isOwner && (
+                        <span className="text-xs text-muted-foreground">{firm.name}</span>
+                      )}
                       <span className={cn(
                         "text-xs font-medium px-1.5 py-0.5 rounded mt-1 w-fit",
                         isAdmin ? "bg-destructive/10 text-destructive" : "bg-primary/10 text-primary"

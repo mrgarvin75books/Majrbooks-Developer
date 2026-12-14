@@ -166,7 +166,9 @@ const InviteEmployeeDialog = ({ open, onOpenChange }: InviteEmployeeDialogProps)
             Invite Team Member
           </DialogTitle>
           <DialogDescription>
-            Add a new employee and assign their access permissions
+            Add a staff member and choose what they can do. They sign in with their own email and
+            password and work in your firm's shared books. If they already have a MAJR Books login
+            with this email, it is connected to your firm the next time they sign in.
           </DialogDescription>
         </DialogHeader>
 

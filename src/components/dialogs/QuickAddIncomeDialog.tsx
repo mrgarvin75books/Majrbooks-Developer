@@ -15,7 +15,7 @@ interface QuickAddIncomeDialogProps {
 }
 
 export const QuickAddIncomeDialog = ({ open, onOpenChange }: QuickAddIncomeDialogProps) => {
-  const { user } = useAuth();
+  const { user, firmId } = useAuth();
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState({
     description: "",
@@ -43,7 +43,7 @@ export const QuickAddIncomeDialog = ({ open, onOpenChange }: QuickAddIncomeDialo
 
     try {
       const { error } = await supabase.from("transactions").insert({
-        user_id: user.id,
+        user_id: firmId,
         description: formData.description,
         amount: Math.abs(amount),
         type: "income",

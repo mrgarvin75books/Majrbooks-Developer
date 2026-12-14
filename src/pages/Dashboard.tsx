@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams, Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
-import { getScopeOwnerId } from "@/lib/scopeOwner";
 import Layout from "@/components/Layout";
+import { FirmBanner } from "@/components/firm/FirmBanner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -34,7 +34,7 @@ interface CombinedClient {
 }
 
 const Dashboard = () => {
-  const { user, loading: authLoading, isTrial, trialDaysRemaining, subscribed, checkSubscription, isAdmin } = useAuth();
+  const { user, firmId, loading: authLoading, isTrial, trialDaysRemaining, subscribed, checkSubscription, isAdmin } = useAuth();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [loading, setLoading] = useState(false);
@@ -64,7 +64,7 @@ const Dashboard = () => {
   const loadStats = async () => {
     if (!user) return;
     try {
-      const ownerId = await getScopeOwnerId(user.id);
+      const ownerId = firmId ?? user.id;
       const [clientsRes, returnsRes, pendingReviewsRes, invoicesRes, subsRes, invitedRes, inactiveRes, archivedRes, acceptedInvitesRes] = await Promise.all([
         supabase.from("clients").select("id", { count: "exact" }).eq("user_id", ownerId).eq("status", "active"),
         supabase.from("tax_returns").select("id", { count: "exact" }).eq("user_id", ownerId).neq("status", "filed"),
@@ -120,7 +120,7 @@ const Dashboard = () => {
 
     setLoading(true);
     try {
-      const ownerId = await getScopeOwnerId(user.id);
+      const ownerId = firmId ?? user.id;
 
       // Load actual clients, scoped to this firm (owner or the team they belong to)
       let clientQuery = supabase
@@ -236,6 +236,7 @@ const Dashboard = () => {
   return (
     <Layout>
       <div className="space-y-6">
+        <FirmBanner />
 
         {/* Welcome Banner */}
         <div className="rounded-xl overflow-hidden" style={{ background: "linear-gradient(135deg, #0f1f3d 0%, #1a3a6b 60%, #0f1f3d 100%)" }}>

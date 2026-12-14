@@ -42,7 +42,7 @@ export default function BulkClientNumbers() {
     failed: number;
     errors: ValidationError[];
   } | null>(null);
-  const { user } = useAuth();
+  const { user, firmId } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
 
@@ -60,7 +60,7 @@ export default function BulkClientNumbers() {
       const { data, error } = await supabase
         .from("clients")
         .select("id, client_name, client_number, email")
-        .eq("user_id", user.id)
+        .eq("user_id", firmId)
         .order("client_name", { ascending: true });
 
       if (error) throw error;

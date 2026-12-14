@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
+import { CLIENT_TYPES } from "@/hooks/useFirm";
 
 const clientSchema = z.object({
   client_name: z.string().trim().min(1, "Client name is required").max(100),
@@ -21,6 +22,7 @@ const clientSchema = z.object({
   lead_accountant: z.string().trim().max(100).optional(),
   status: z.enum(["active", "inactive", "archived"]),
   notes: z.string().trim().max(1000).optional(),
+  client_type: z.string().trim().max(60).optional(),
 });
 
 type ClientFormData = z.infer<typeof clientSchema>;
@@ -39,6 +41,8 @@ interface EditClientDialogProps {
     lead_accountant: string | null;
     status: string;
     notes: string | null;
+    /** Present once the firm-workspace migration is installed. */
+    client_type?: string | null;
   };
   onClientUpdated: () => void;
 }
@@ -59,6 +63,7 @@ export const EditClientDialog = ({ open, onOpenChange, client, onClientUpdated }
       lead_accountant: client.lead_accountant || "",
       status: (client.status as "active" | "inactive" | "archived") || "active",
       notes: client.notes || "",
+      client_type: client.client_type || "",
     },
   });
 
@@ -74,6 +79,7 @@ export const EditClientDialog = ({ open, onOpenChange, client, onClientUpdated }
         lead_accountant: client.lead_accountant || "",
         status: (client.status as "active" | "inactive" | "archived") || "active",
         notes: client.notes || "",
+        client_type: client.client_type || "",
       });
     }
   }, [open, client]);
@@ -93,6 +99,8 @@ export const EditClientDialog = ({ open, onOpenChange, client, onClientUpdated }
           lead_accountant: data.lead_accountant || null,
           status: data.status,
           notes: data.notes || null,
+          // Only send the column when the database has it (firm-workspace migration).
+          ...("client_type" in client ? { client_type: data.client_type || null } : {}),
         })
         .eq("id", client.id);
 
@@ -210,6 +218,35 @@ export const EditClientDialog = ({ open, onOpenChange, client, onClientUpdated }
                 </FormItem>
               )}
             />
+
+            {"client_type" in client && (
+              <FormField
+                control={form.control}
+                name="client_type"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Client Type</FormLabel>
+                    <Select onValueChange={(v) => field.onChange(v === "__none__" ? "" : v)} value={field.value || "__none__"}>
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select client type" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="__none__">Not set</SelectItem>
+                        {CLIENT_TYPES.map((t) => (
+                          <SelectItem key={t} value={t}>{t}</SelectItem>
+                        ))}
+                        {field.value && !(CLIENT_TYPES as readonly string[]).includes(field.value) && (
+                          <SelectItem value={field.value}>{field.value}</SelectItem>
+                        )}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            )}
 
             <div className="grid grid-cols-2 gap-4">
               <FormField

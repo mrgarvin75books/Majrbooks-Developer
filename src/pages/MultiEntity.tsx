@@ -15,7 +15,7 @@ interface Client {
 }
 
 const MultiEntity = () => {
-  const { user } = useAuth();
+  const { user, firmId } = useAuth();
   const navigate = useNavigate();
   const [clients, setClients] = useState<Client[]>([]);
   const [loading, setLoading] = useState(true);
@@ -28,7 +28,7 @@ const MultiEntity = () => {
     if (!user) return;
     setLoading(true);
     try {
-      const { data } = await supabase.from("clients").select("id, client_name, status").eq("user_id", user.id).order("created_at", { ascending: false });
+      const { data } = await supabase.from("clients").select("id, client_name, status").eq("user_id", firmId).order("created_at", { ascending: false });
       setClients(data || []);
     } finally {
       setLoading(false);

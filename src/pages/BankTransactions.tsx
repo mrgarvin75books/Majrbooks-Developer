@@ -135,7 +135,7 @@ interface TransactionRule {
 }
 
 const BankTransactions = () => {
-  const { user } = useAuth();
+  const { user, firmId } = useAuth();
   const navigate = useNavigate();
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -278,7 +278,7 @@ const BankTransactions = () => {
       const { data, error } = await supabase
         .from("client_bank_accounts")
         .select("*")
-        .eq("user_id", user.id)
+        .eq("user_id", firmId)
         .order("created_at", { ascending: false });
 
       if (error) throw error;
@@ -300,7 +300,7 @@ const BankTransactions = () => {
       const { data, error } = await supabase
         .from("receipts")
         .select("*")
-        .eq("user_id", user?.id)
+        .eq("user_id", firmId)
         .order("created_at", { ascending: false });
 
       if (error) throw error;
@@ -336,7 +336,7 @@ const BankTransactions = () => {
         const { data: receiptData, error: receiptError } = await supabase
           .from("receipts")
           .insert({
-            user_id: user.id,
+            user_id: firmId,
             file_name: file.name,
             file_path: fileName,
             file_size: file.size,
@@ -557,7 +557,7 @@ const BankTransactions = () => {
       const { data, error } = await supabase
         .from("transactions")
         .select("*, categories(name, color)")
-        .eq("user_id", user?.id)
+        .eq("user_id", firmId)
         .order("date", { ascending: false });
 
       if (error) throw error;
@@ -574,7 +574,7 @@ const BankTransactions = () => {
       const { data, error } = await supabase
         .from("categories")
         .select("*")
-        .eq("user_id", user?.id);
+        .eq("user_id", firmId);
 
       if (error) throw error;
       if (data) setCategories(data);
@@ -588,7 +588,7 @@ const BankTransactions = () => {
       const { data, error } = await supabase
         .from("chart_of_accounts")
         .select("*")
-        .eq("user_id", user?.id)
+        .eq("user_id", firmId)
         .eq("is_active", true)
         .order("name");
 
@@ -635,7 +635,7 @@ const BankTransactions = () => {
 
     try {
       const accountsToInsert = defaultAccounts.map(acc => ({
-        user_id: user?.id,
+        user_id: firmId,
         name: acc.name,
         account_type: acc.account_type,
         detail_type: acc.detail_type,
@@ -662,7 +662,7 @@ const BankTransactions = () => {
       const { data, error } = await supabase
         .from("transactions")
         .select("*, categories(name, color)")
-        .eq("user_id", user?.id)
+        .eq("user_id", firmId)
         .eq("account_id", accountId)
         .order("date", { ascending: false });
 
@@ -709,7 +709,7 @@ const BankTransactions = () => {
       const { data, error } = await supabase
         .from("recurring_transactions")
         .select("*, categories(name, color)")
-        .eq("user_id", user?.id)
+        .eq("user_id", firmId)
         .order("created_at", { ascending: false });
 
       if (error) throw error;
@@ -724,7 +724,7 @@ const BankTransactions = () => {
       const { data, error } = await supabase
         .from("transaction_rules")
         .select("*")
-        .eq("user_id", user?.id)
+        .eq("user_id", firmId)
         .order("priority", { ascending: true });
 
       if (error) throw error;
@@ -744,7 +744,7 @@ const BankTransactions = () => {
       const nextOccurrence = recurringStartDate;
       
       const payload = {
-        user_id: user?.id,
+        user_id: firmId,
         name: recurringName,
         description: recurringDescription || null,
         amount: parseFloat(recurringAmount),
@@ -952,7 +952,7 @@ const BankTransactions = () => {
       const { data, error } = await supabase
         .from("transactions")
         .insert({
-          user_id: user?.id,
+          user_id: firmId,
           type: adjustingType,
           amount: parseFloat(adjustingAmount),
           description: adjustingDescription,

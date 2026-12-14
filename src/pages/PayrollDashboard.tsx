@@ -17,7 +17,7 @@ interface Client {
 }
 
 const PayrollDashboard = () => {
-  const { user } = useAuth();
+  const { user, firmId } = useAuth();
   const navigate = useNavigate();
   const [clients, setClients] = useState<Client[]>([]);
   const [loading, setLoading] = useState(true);
@@ -32,7 +32,7 @@ const PayrollDashboard = () => {
     if (!user) return;
     setLoading(true);
     try {
-      let q = supabase.from("clients").select("*").eq("user_id", user.id).order("created_at", { ascending: false });
+      let q = supabase.from("clients").select("*").eq("user_id", firmId).order("created_at", { ascending: false });
       if (searchQuery.trim()) q = q.ilike("client_name", `%${searchQuery}%`);
       const { data } = await q;
       setClients(data || []);

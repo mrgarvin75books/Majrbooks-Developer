@@ -24,6 +24,7 @@ import {
 import { Calendar, Check, X, Link2, AlertCircle, Upload, Trash2, FileText, Loader2 } from "lucide-react";
 import { ImportTransactionsDialog } from "@/components/bank-transactions/ImportTransactionsDialog";
 import { supabase } from "@/integrations/supabase/client";
+import { getScopeOwnerId } from "@/lib/scopeOwner";
 import { format, parse } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -78,11 +79,12 @@ const BankReconciliation = () => {
     queryFn: async () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error("Not authenticated");
+      const firmId = await getScopeOwnerId(user.id);
 
       const { data, error } = await supabase
         .from("chart_of_accounts")
         .select("*")
-        .eq("user_id", user.id)
+        .eq("user_id", firmId)
         .eq("is_active", true)
         .in("account_type", ["Asset", "Bank", "Cash"])
         .order("name");
@@ -100,11 +102,12 @@ const BankReconciliation = () => {
 
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error("Not authenticated");
+      const firmId = await getScopeOwnerId(user.id);
 
       const { data, error } = await supabase
         .from("bank_transactions")
         .select("*")
-        .eq("user_id", user.id)
+        .eq("user_id", firmId)
         .eq("account_id", selectedAccount)
         .order("transaction_date", { ascending: false });
 
@@ -122,11 +125,12 @@ const BankReconciliation = () => {
 
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error("Not authenticated");
+      const firmId = await getScopeOwnerId(user.id);
 
       const { data, error } = await supabase
         .from("transactions")
         .select("*, chart_of_accounts!transactions_account_id_fkey(name)")
-        .eq("user_id", user.id)
+        .eq("user_id", firmId)
         .eq("account_id", selectedAccount)
         .order("date", { ascending: false });
 
@@ -147,11 +151,12 @@ const BankReconciliation = () => {
 
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error("Not authenticated");
+      const firmId = await getScopeOwnerId(user.id);
 
       const { data, error } = await supabase
         .from("reconciliation_matches")
         .select("*")
-        .eq("user_id", user.id);
+        .eq("user_id", firmId);
 
       if (error) throw error;
       return data as ReconciliationMatch[];
@@ -164,6 +169,7 @@ const BankReconciliation = () => {
     mutationFn: async (file: File) => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error("Not authenticated");
+      const firmId = await getScopeOwnerId(user.id);
 
       const text = await file.text();
       const lines = text.split('\n');
@@ -236,7 +242,7 @@ const BankReconciliation = () => {
         }
 
         transactions.push({
-          user_id: user.id,
+          user_id: firmId,
           account_id: selectedAccount,
           transaction_date: format(transactionDate, 'yyyy-MM-dd'),
           description: values[descIdx],
@@ -282,10 +288,11 @@ const BankReconciliation = () => {
     mutationFn: async (pairs: MatchPair[]) => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error("Not authenticated");
+      const firmId = await getScopeOwnerId(user.id);
 
       // Create all matches
       const matchRecords = pairs.map(pair => ({
-        user_id: user.id,
+        user_id: firmId,
         bank_transaction_id: pair.bankId,
         ledger_transaction_id: pair.ledgerId,
       }));

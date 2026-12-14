@@ -28,6 +28,7 @@ import { ArrowLeft, Calendar as CalendarIcon, Download } from "lucide-react";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
+import { getScopeOwnerId } from "@/lib/scopeOwner";
 import { useToast } from "@/hooks/use-toast";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -72,12 +73,13 @@ const GeneralLedger = () => {
       setLoading(true);
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
+      const firmId = await getScopeOwnerId(user.id);
 
       // Fetch all accounts
       let accountsQuery = supabase
         .from("chart_of_accounts")
         .select("*")
-        .eq("user_id", user.id);
+        .eq("user_id", firmId);
 
       if (accountType !== "all") {
         accountsQuery = accountsQuery.eq("account_type", accountType);
@@ -90,7 +92,7 @@ const GeneralLedger = () => {
       const { data: transactions, error: transError } = await supabase
         .from("transactions")
         .select("*, chart_of_accounts(name, account_type)")
-        .eq("user_id", user.id)
+        .eq("user_id", firmId)
         .gte("date", format(startDate, "yyyy-MM-dd"))
         .lte("date", format(endDate, "yyyy-MM-dd"))
         .order("date", { ascending: true });
@@ -107,7 +109,7 @@ const GeneralLedger = () => {
             chart_of_accounts(name, account_type)
           )
         `)
-        .eq("user_id", user.id)
+        .eq("user_id", firmId)
         // Drafts are not part of the ledger
         .in("status", ["posted", "voided"])
         .gte("entry_date", format(startDate, "yyyy-MM-dd"))

@@ -30,7 +30,7 @@ interface Invoice {
 }
 
 const Invoices = () => {
-  const { user } = useAuth();
+  const { user, firmId } = useAuth();
   const { toast } = useToast();
   const location = useLocation();
   const navigate = useNavigate();
@@ -70,7 +70,7 @@ const Invoices = () => {
       const { data } = await supabase
         .from("invoices")
         .select("*")
-        .eq("user_id", user?.id)
+        .eq("user_id", firmId)
         .order("created_at", { ascending: false });
 
       if (data) setInvoices(data);
@@ -86,7 +86,7 @@ const Invoices = () => {
 
     try {
       const { error } = await supabase.from("invoices").insert({
-        user_id: user?.id,
+        user_id: firmId,
         invoice_number: formData.invoice_number,
         client_name: formData.client_name,
         client_email: formData.client_email || null,

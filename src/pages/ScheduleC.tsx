@@ -113,7 +113,7 @@ const typeBadgeVariant = (type: string) => {
 };
 
 export default function ScheduleC() {
-  const { user } = useAuth();
+  const { user, firmId } = useAuth();
   const [clientName, setClientName] = useState("");
   const [selectedClientId, setSelectedClientId] = useState<string>("");
   const [clients, setClients] = useState<{ id: string; client_name: string }[]>([]);
@@ -136,11 +136,12 @@ export default function ScheduleC() {
       const { data } = await supabase
         .from("clients")
         .select("id, client_name")
+        .eq("user_id", firmId)
         .order("client_name");
       if (data) setClients(data);
     };
     fetchClients();
-  }, [user]);
+  }, [user, firmId]);
 
   // Opened from a client's page (?client=<id>&year=YYYY): build the P&L from that
   // client's imported bank transactions.
@@ -191,6 +192,7 @@ export default function ScheduleC() {
       const { data, error } = await supabase
         .from("schedule_c_reports")
         .select("*")
+        .eq("user_id", firmId)
         .order("updated_at", { ascending: false });
       if (error) throw error;
       setSavedReports(data || []);
@@ -199,7 +201,7 @@ export default function ScheduleC() {
     } finally {
       setIsLoadingReports(false);
     }
-  }, [user]);
+  }, [user, firmId]);
 
   const handleLoadReport = useCallback((report: any) => {
     setClientName(report.client_name || "");
@@ -238,7 +240,7 @@ export default function ScheduleC() {
     setIsSaving(true);
     try {
       const reportData = {
-        user_id: user.id,
+        user_id: firmId,
         client_name: clientName.trim() || clients.find(c => c.id === selectedClientId)?.client_name || "Unknown",
         client_id: selectedClientId || null,
         tax_year: taxYear,

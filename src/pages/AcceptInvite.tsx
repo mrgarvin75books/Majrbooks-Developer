@@ -138,6 +138,18 @@ const AcceptInvite = () => {
       if (signUpError) throw signUpError;
       if (!authData.user) throw new Error("Account creation failed. Please try again.");
 
+      // Supabase answers an already-registered email with an empty identities
+      // list instead of an error. That person just signs in with their existing
+      // password: sign-in links their login to this firm (claim_team_membership).
+      if ((authData.user.identities?.length ?? 0) === 0) {
+        toast({
+          title: "You already have a MAJR Books login",
+          description: `Sign in as ${inviteData.email} with your existing password. You'll be connected to ${inviteData.inviter_business_name || "your firm"} automatically.`,
+        });
+        navigate("/auth");
+        return;
+      }
+
       const { data: accepted, error: acceptError } = await supabase.rpc('accept_team_invite', {
         p_token: token,
         p_user_id: authData.user.id,

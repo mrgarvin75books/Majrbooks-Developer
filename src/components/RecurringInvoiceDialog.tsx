@@ -32,7 +32,7 @@ export const RecurringInvoiceDialog = ({
   clientName,
   clientEmail,
 }: RecurringInvoiceDialogProps) => {
-  const { user } = useAuth();
+  const { user, firmId } = useAuth();
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
 
@@ -102,7 +102,7 @@ export const RecurringInvoiceDialog = ({
       const nextRunDate = calculateNextRunDate();
       
       const recurringInvoiceData = {
-        user_id: user.id,
+        user_id: firmId,
         client_name: clientName,
         client_email: clientEmail || null,
         invoice_number_prefix: formData.invoice_number_prefix,

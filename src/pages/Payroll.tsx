@@ -61,7 +61,7 @@ interface PayrollRecord {
 
 const Payroll = () => {
   const { id: clientId } = useParams<{ id: string }>();
-  const { user } = useAuth();
+  const { user, firmId } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
   const [client, setClient] = useState<Client | null>(null);
@@ -124,7 +124,7 @@ const Payroll = () => {
         .from("clients")
         .select("id, client_name")
         .eq("id", clientId)
-        .eq("user_id", user.id)
+        .eq("user_id", firmId)
         .single();
 
       if (clientError) throw clientError;

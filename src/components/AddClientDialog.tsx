@@ -32,7 +32,7 @@ interface AddClientDialogProps {
 export const AddClientDialog = ({ onClientAdded }: AddClientDialogProps) => {
   const [open, setOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const { user } = useAuth();
+  const { user, firmId } = useAuth();
   const { toast } = useToast();
 
   const form = useForm<ClientFormData>({
@@ -63,7 +63,7 @@ export const AddClientDialog = ({ onClientAdded }: AddClientDialogProps) => {
 
     try {
       const { error } = await supabase.from("clients").insert({
-        user_id: user.id,
+        user_id: firmId,
         client_name: data.client_name,
         contact_name: data.contact_name || null,
         email: data.email || null,

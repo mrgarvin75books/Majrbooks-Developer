@@ -17,7 +17,7 @@ interface QuickAddInvoiceDialogProps {
 }
 
 export const QuickAddInvoiceDialog = ({ open, onOpenChange }: QuickAddInvoiceDialogProps) => {
-  const { user } = useAuth();
+  const { user, firmId } = useAuth();
   const [loading, setLoading] = useState(false);
 
   const [formData, setFormData] = useState({
@@ -29,14 +29,14 @@ export const QuickAddInvoiceDialog = ({ open, onOpenChange }: QuickAddInvoiceDia
   });
 
   const { data: clients } = useQuery({
-    queryKey: ["clients-with-user-ids", user?.id],
+    queryKey: ["clients-with-user-ids", firmId],
     queryFn: async () => {
-      if (!user?.id) return [];
+      if (!firmId) return [];
       // Get clients with their linked user_id from invitations
       const { data: clientsData, error: clientsError } = await supabase
         .from("clients")
         .select("id, client_name, email")
-        .eq("user_id", user.id)
+        .eq("user_id", firmId)
         .order("client_name");
       if (clientsError) throw clientsError;
       
@@ -44,7 +44,7 @@ export const QuickAddInvoiceDialog = ({ open, onOpenChange }: QuickAddInvoiceDia
       const { data: invitations, error: invError } = await supabase
         .from("client_invitations")
         .select("client_email, client_user_id")
-        .eq("user_id", user.id)
+        .eq("user_id", firmId)
         .eq("status", "accepted")
         .not("client_user_id", "is", null);
       if (invError) throw invError;
@@ -60,7 +60,7 @@ export const QuickAddInvoiceDialog = ({ open, onOpenChange }: QuickAddInvoiceDia
         client_user_id: emailToUserId.get(client.email || "") || null
       }));
     },
-    enabled: !!user?.id && open,
+    enabled: !!firmId && open,
   });
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -84,7 +84,7 @@ export const QuickAddInvoiceDialog = ({ open, onOpenChange }: QuickAddInvoiceDia
       const selectedClient = clients?.find(c => c.id === formData.client_id);
       
       const { error } = await supabase.from("invoices").insert({
-        user_id: user.id,
+        user_id: firmId,
         client_name: selectedClient?.client_name || "Unknown",
         client_email: selectedClient?.email || null,
         client_user_id: selectedClient?.client_user_id || null, // Secure link to client account

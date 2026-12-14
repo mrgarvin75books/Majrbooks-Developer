@@ -38,7 +38,7 @@ const taxRateSchema = z.object({
 });
 
 export const TaxRatesManager = () => {
-  const { user } = useAuth();
+  const { user, firmId } = useAuth();
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [editingRate, setEditingRate] = useState<any>(null);
@@ -50,18 +50,18 @@ export const TaxRatesManager = () => {
   });
 
   const { data: taxRates, refetch } = useQuery({
-    queryKey: ["tax_rates", user?.id],
+    queryKey: ["tax_rates", firmId],
     queryFn: async () => {
-      if (!user?.id) return [];
+      if (!firmId) return [];
       const { data, error } = await supabase
         .from("tax_rates")
         .select("*")
-        .eq("user_id", user.id)
+        .eq("user_id", firmId)
         .order("name");
       if (error) throw error;
       return data || [];
     },
-    enabled: !!user?.id,
+    enabled: !!firmId,
   });
 
   const handleOpenDialog = (rate?: any) => {
@@ -82,7 +82,7 @@ export const TaxRatesManager = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!user?.id) return;
+    if (!firmId) return;
 
     try {
       const validated = taxRateSchema.parse(formData);
@@ -98,7 +98,7 @@ export const TaxRatesManager = () => {
             updated_at: new Date().toISOString(),
           })
           .eq("id", editingRate.id)
-          .eq("user_id", user.id);
+          .eq("user_id", firmId);
 
         if (error) throw error;
 
@@ -108,7 +108,7 @@ export const TaxRatesManager = () => {
         });
       } else {
         const { error } = await supabase.from("tax_rates").insert({
-          user_id: user.id,
+          user_id: firmId,
           name: validated.name,
           rate: parseFloat(validated.rate),
           description: validated.description || null,
@@ -151,7 +151,7 @@ export const TaxRatesManager = () => {
         .from("tax_rates")
         .update({ is_active: !rate.is_active })
         .eq("id", rate.id)
-        .eq("user_id", user?.id);
+        .eq("user_id", firmId);
 
       if (error) throw error;
 
@@ -179,7 +179,7 @@ export const TaxRatesManager = () => {
         .from("tax_rates")
         .delete()
         .eq("id", rate.id)
-        .eq("user_id", user?.id);
+        .eq("user_id", firmId);
 
       if (error) throw error;
 

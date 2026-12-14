@@ -36,7 +36,7 @@ export const ConnectBankDialog = ({
   clientName,
   onBankConnected 
 }: ConnectBankDialogProps) => {
-  const { user } = useAuth();
+  const { user, firmId } = useAuth();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formData, setFormData] = useState({
     institution_name: "",
@@ -56,7 +56,7 @@ export const ConnectBankDialog = ({
         .from("client_bank_accounts")
         .insert({
           client_id: clientId,
-          user_id: user.id,
+          user_id: firmId,
           institution_name: formData.institution_name,
           account_name: formData.account_name,
           account_number_last4: formData.account_number_last4 || null,

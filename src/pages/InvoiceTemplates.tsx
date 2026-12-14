@@ -20,7 +20,7 @@ interface Template {
 }
 
 const InvoiceTemplates = () => {
-  const { user } = useAuth();
+  const { user, firmId } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
   const [templates, setTemplates] = useState<Template[]>([]);
@@ -39,7 +39,7 @@ const InvoiceTemplates = () => {
       const { data } = await supabase
         .from("invoice_templates")
         .select("*")
-        .eq("user_id", user?.id)
+        .eq("user_id", firmId)
         .order("created_at", { ascending: false });
 
       if (data) setTemplates(data);
@@ -79,7 +79,7 @@ const InvoiceTemplates = () => {
       const { error } = await supabase
         .from("invoice_templates")
         .insert({
-          user_id: user?.id,
+          user_id: firmId,
           name: `${template.name} (Copy)`,
           business_name: template.business_name,
           primary_color: template.primary_color,

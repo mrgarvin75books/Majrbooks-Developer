@@ -103,7 +103,7 @@ interface MileageEntry {
 }
 
 const Expenses = () => {
-  const { user } = useAuth();
+  const { user, firmId } = useAuth();
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<TabType>("overview");
   const [loading, setLoading] = useState(false);
@@ -155,7 +155,7 @@ const Expenses = () => {
     const { data, error } = await supabase
       .from("transactions")
       .select("*")
-      .eq("user_id", user?.id)
+      .eq("user_id", firmId)
       .eq("type", "expense")
       .order("date", { ascending: false });
     
@@ -177,7 +177,7 @@ const Expenses = () => {
     const { data, error } = await supabase
       .from("bills")
       .select("*")
-      .eq("user_id", user?.id)
+      .eq("user_id", firmId)
       .order("due_date", { ascending: true });
 
     if (!error && data) {
@@ -202,7 +202,7 @@ const Expenses = () => {
     const { data, error } = await supabase
       .from("transactions")
       .select("description, amount")
-      .eq("user_id", user?.id)
+      .eq("user_id", firmId)
       .eq("type", "expense");
     
     if (!error && data) {
@@ -250,7 +250,7 @@ const Expenses = () => {
         return null;
       };
       return {
-        user_id: user.id,
+        user_id: firmId,
         type: "expense",
         amount: parseAmount(get(["amount", "total", "cost", "sum", "value"])),
         description: String(get(["description", "memo", "note", "details", "expense", "item"]) ?? "Imported expense"),
@@ -270,7 +270,7 @@ const Expenses = () => {
     }
 
     const { error } = await supabase.from("transactions").insert({
-      user_id: user?.id,
+      user_id: firmId,
       description: expenseForm.description,
       amount: parseFloat(expenseForm.amount),
       type: "expense",
@@ -300,7 +300,7 @@ const Expenses = () => {
     }
 
     const { error } = await supabase.from("bills").insert({
-      user_id: user?.id,
+      user_id: firmId,
       vendor_name: billForm.vendor.trim(),
       amount: Math.round(amount * 100) / 100,
       due_date: billForm.due_date,

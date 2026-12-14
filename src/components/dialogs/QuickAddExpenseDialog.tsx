@@ -15,7 +15,7 @@ interface QuickAddExpenseDialogProps {
 }
 
 export const QuickAddExpenseDialog = ({ open, onOpenChange }: QuickAddExpenseDialogProps) => {
-  const { user } = useAuth();
+  const { user, firmId } = useAuth();
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState({
     description: "",
@@ -43,7 +43,7 @@ export const QuickAddExpenseDialog = ({ open, onOpenChange }: QuickAddExpenseDia
 
     try {
       const { error } = await supabase.from("transactions").insert({
-        user_id: user.id,
+        user_id: firmId,
         description: formData.description,
         // Expenses are stored as positive amounts; `type` carries the direction
         // (the table enforces amount > 0).
