@@ -79,3 +79,9 @@ verify_jwt = false
 
 [functions.partner-upload-complete]
 verify_jwt = false
+
+[functions.partner-client-enroll]
+verify_jwt = false
+
+[functions.partner-client-status]
+verify_jwt = false

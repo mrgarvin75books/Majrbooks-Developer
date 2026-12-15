@@ -54,6 +54,7 @@ export type PartnerErrorCode =
   | "invalid_request"
   | "not_found"
   | "conflict"
+  | "not_eligible"
   | "too_many_attempts";
 
 const STATUS: Record<PartnerErrorCode, number> = {
@@ -66,6 +67,7 @@ const STATUS: Record<PartnerErrorCode, number> = {
   invalid_request: 400,
   not_found: 404,
   conflict: 409,
+  not_eligible: 422,
   too_many_attempts: 429,
 };
 

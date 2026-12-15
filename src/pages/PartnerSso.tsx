@@ -7,6 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { isEmbedded } from "@/lib/safeStorage";
+import { safeDeepLink } from "@/lib/partnerDeepLink";
 import logoImage from "@/assets/logo-majr-books-new.jpg";
 
 /**
@@ -20,7 +21,8 @@ import logoImage from "@/assets/logo-majr-books-new.jpg";
  *     login ("majr-pro:session", access_token). It travels by postMessage
  *     only, from an allowed MAJR Pro origin, and is never stored here.
  * The function answers with a one-time sign-in token; this page completes a
- * normal Supabase sign-in with verifyOtp and goes to the dashboard.
+ * normal Supabase sign-in with verifyOtp and goes to the dashboard, or to the
+ * page named by `to` (e.g. #to=/client/<id> for "View in MAJR Books").
  * Email/password sign-in is unaffected.
  */
 
@@ -88,20 +90,22 @@ function knownCode(code: unknown): ErrorCode {
 }
 
 /**
- * Token from the URL, removed from the address bar and history at once.
- * Preferred: the fragment (#t=...), which browsers never send to a server or
- * put in Referer. Also accepted: the query (?t=...), as MAJR Pro's first draft
- * proposed; it is single-use and expires in seconds, so a copy left in an
- * access log can't be replayed.
+ * Token (and optional `to` page) from the URL, removed from the address bar
+ * and history at once.
+ * Preferred: the fragment (#t=...&to=...), which browsers never send to a
+ * server or put in Referer. Also accepted: the query (?t=...), as MAJR Pro's
+ * first draft proposed; it is single-use and expires in seconds, so a copy
+ * left in an access log can't be replayed.
  */
-function takeTokenFromUrl(): string | null {
-  const token =
-    new URLSearchParams(window.location.hash.replace(/^#/, "")).get("t") ??
-    new URLSearchParams(window.location.search).get("t");
+function takeParamsFromUrl(): { token: string | null; to: string | null } {
+  const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+  const query = new URLSearchParams(window.location.search);
+  const token = hash.get("t") ?? query.get("t");
+  const to = safeDeepLink(hash.get("to") ?? query.get("to"));
   if (window.location.hash || window.location.search) {
     window.history.replaceState(null, "", window.location.pathname);
   }
-  return token;
+  return { token, to };
 }
 
 function postToParent(message: Record<string, unknown>) {
@@ -152,9 +156,15 @@ const PartnerSso = () => {
 
     (async () => {
       try {
-        const urlToken = takeTokenFromUrl();
+        const { token: urlToken, to: deepLink } = takeParamsFromUrl();
         const credential: Credential | null = urlToken ? { token: urlToken } : await requestCredentialFromParent();
         if (!credential) {
+          // "View in MAJR Books" opened where the person is already signed in.
+          const { data: current } = await supabase.auth.getSession();
+          if (deepLink && current.session) {
+            navigate(deepLink, { replace: true });
+            return;
+          }
           setError("missing_token");
           return;
         }
@@ -189,9 +199,10 @@ const PartnerSso = () => {
         }
 
         const target =
-          typeof data.redirect_to === "string" && data.redirect_to.startsWith("/") && !data.redirect_to.startsWith("//")
+          deepLink ??
+          (typeof data.redirect_to === "string" && data.redirect_to.startsWith("/") && !data.redirect_to.startsWith("//")
             ? data.redirect_to
-            : "/dashboard";
+            : "/dashboard");
         postToParent({ type: "majr-books:signed-in" });
         navigate(target, { replace: true });
       } catch {

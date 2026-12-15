@@ -765,11 +765,14 @@ export type Database = {
           contact_name: string | null
           created_at: string
           email: string | null
+          external_ref: string | null
           id: string
           lead_accountant: string | null
           notes: string | null
           phone: string | null
+          service_type: string | null
           status: string
+          tax_id: string | null
           tax_prep_status: string | null
           updated_at: string
           user_id: string
@@ -784,11 +787,14 @@ export type Database = {
           contact_name?: string | null
           created_at?: string
           email?: string | null
+          external_ref?: string | null
           id?: string
           lead_accountant?: string | null
           notes?: string | null
           phone?: string | null
+          service_type?: string | null
           status?: string
+          tax_id?: string | null
           tax_prep_status?: string | null
           updated_at?: string
           user_id: string
@@ -803,11 +809,14 @@ export type Database = {
           contact_name?: string | null
           created_at?: string
           email?: string | null
+          external_ref?: string | null
           id?: string
           lead_accountant?: string | null
           notes?: string | null
           phone?: string | null
+          service_type?: string | null
           status?: string
+          tax_id?: string | null
           tax_prep_status?: string | null
           updated_at?: string
           user_id?: string
