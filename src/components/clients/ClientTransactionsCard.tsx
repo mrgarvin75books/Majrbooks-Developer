@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { FileSpreadsheet, History, Landmark, Trash2, Upload } from "lucide-react";
+import { Download, FileSpreadsheet, History, Landmark, Trash2, Upload } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -16,6 +16,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { formatMoney, toCents } from "@/lib/money";
 import { ALL_CATEGORY_NAMES, categoryFor, computeSummary, type TxType } from "@/lib/scheduleC";
+import { downloadProfitLossPdf, downloadScheduleCPdf } from "@/lib/scheduleCPdf";
 import { ImportStatementDialog } from "./ImportStatementDialog";
 
 interface Props {
@@ -119,9 +120,30 @@ export function ClientTransactionsCard({ clientId, clientName }: Props) {
     qc.invalidateQueries({ queryKey: ["client-stmt-imports", clientId] });
   };
 
-  const summary = useMemo(() => computeSummary(lines.map((l) => ({
+  const scTransactions = useMemo(() => lines.map((l) => ({
     date: l.txn_date, description: l.description, amount: Number(l.amount), direction: l.direction, category: l.category, type: l.type, notes: l.notes,
-  }))), [lines]);
+  })), [lines]);
+  const summary = useMemo(() => computeSummary(scTransactions), [scTransactions]);
+
+  const downloadPdf = (kind: "pnl" | "schedule-c") => {
+    if (activeYear == null) return;
+    const dates = lines.map((l) => l.txn_date).filter(Boolean).sort();
+    const meta = {
+      clientName,
+      taxYear: activeYear,
+      period: dates.length ? { start: dates[0], end: dates[dates.length - 1] } : null,
+      transactions: scTransactions,
+    };
+    try {
+      if (kind === "pnl") downloadProfitLossPdf(summary, meta);
+      else downloadScheduleCPdf(summary, meta);
+      if (summary.excluded.needsReviewCount) {
+        toast.warning(`${summary.excluded.needsReviewCount} transaction${summary.excluded.needsReviewCount === 1 ? " is" : "s are"} still marked "Needs review" and left out of the PDF totals.`);
+      }
+    } catch (err) {
+      toast.error(`Couldn't create the PDF: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
   const visible = filter === "needs_review" ? lines.filter((l) => l.type === "needs_review") : lines;
 
   const save = async (ids: string[], patch: Partial<Line>) => {
@@ -177,6 +199,12 @@ export function ClientTransactionsCard({ clientId, clientName }: Props) {
               <Button variant="outline" onClick={() => navigate(`/schedule-c?client=${clientId}&year=${activeYear}`)}>
                 <FileSpreadsheet className="h-4 w-4 mr-2" /> P&amp;L and Schedule C
               </Button>
+            )}
+            {lines.length > 0 && (
+              <>
+                <Button variant="outline" onClick={() => downloadPdf("pnl")}><Download className="h-4 w-4 mr-2" /> P&amp;L PDF</Button>
+                <Button variant="outline" onClick={() => downloadPdf("schedule-c")}><Download className="h-4 w-4 mr-2" /> Schedule C PDF</Button>
+              </>
             )}
             <Button variant="ghost" size="icon" onClick={() => setHistoryOpen((o) => !o)} aria-label="Import history"><History className="h-4 w-4" /></Button>
           </div>

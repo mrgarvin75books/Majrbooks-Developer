@@ -12,7 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
-import { Upload, FileText, AlertTriangle, DollarSign, TrendingUp, TrendingDown, RefreshCw, ClipboardList, X, File, Printer, CheckCircle2, Save, Loader2, FolderOpen, Calendar, Eye, Trash2 } from "lucide-react";
+import { Upload, FileText, AlertTriangle, DollarSign, TrendingUp, TrendingDown, RefreshCw, ClipboardList, X, File, Printer, CheckCircle2, Save, Loader2, FolderOpen, Calendar, Eye, Trash2, Download } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Separator } from "@/components/ui/separator";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -22,6 +22,7 @@ import {
   type ScheduleCSummary, type ScheduleCTransaction, type TxType,
 } from "@/lib/scheduleC";
 import { formatMoney } from "@/lib/money";
+import { downloadProfitLossPdf, downloadScheduleCPdf, type ReportMeta } from "@/lib/scheduleCPdf";
 
 type Transaction = ScheduleCTransaction;
 
@@ -344,6 +345,37 @@ export default function ScheduleC() {
     const safeName = (clientName || "client").replace(/[^a-z0-9]+/gi, "-").toLowerCase();
     XLSX.writeFile(wb, `schedule-c-pnl-${safeName}-${taxYear}.xlsx`);
   }, [result, clientName, taxYear]);
+
+  const pdfMeta = useCallback((): ReportMeta | null => {
+    if (!result) return null;
+    return {
+      clientName: clientName || undefined,
+      taxYear,
+      period: result.statement_period ?? null,
+      confirmed: isConfirmed,
+      transactions: result.transactions,
+    };
+  }, [result, clientName, taxYear, isConfirmed]);
+
+  const handlePdfPnl = useCallback(() => {
+    const meta = pdfMeta();
+    if (!result || !meta) return;
+    try {
+      downloadProfitLossPdf(result.summary, meta);
+    } catch (err) {
+      toast({ title: "Couldn't create the PDF", description: err instanceof Error ? err.message : String(err), variant: "destructive" });
+    }
+  }, [result, pdfMeta]);
+
+  const handlePdfScheduleC = useCallback(() => {
+    const meta = pdfMeta();
+    if (!result || !meta) return;
+    try {
+      downloadScheduleCPdf(result.summary, meta);
+    } catch (err) {
+      toast({ title: "Couldn't create the PDF", description: err instanceof Error ? err.message : String(err), variant: "destructive" });
+    }
+  }, [result, pdfMeta]);
 
   const handlePrintPnl = useCallback(() => {
     if (!result) return;
@@ -822,6 +854,10 @@ export default function ScheduleC() {
                   <FileText className="h-4 w-4" />
                   Export Excel
                 </Button>
+                <Button variant="outline" onClick={handlePdfPnl} className="gap-2">
+                  <Download className="h-4 w-4" />
+                  P&amp;L PDF
+                </Button>
                 <Button variant="outline" onClick={handlePrintPnl} className="gap-2">
                   <Printer className="h-4 w-4" />
                   Print P&amp;L
@@ -852,9 +888,13 @@ export default function ScheduleC() {
                   <Printer className="h-4 w-4" />
                   Print Summary
                 </Button>
-                <Button onClick={handlePrintScheduleC} className="gap-2">
-                  <FileText className="h-4 w-4" />
+                <Button variant="outline" onClick={handlePrintScheduleC} className="gap-2">
+                  <Printer className="h-4 w-4" />
                   Print Schedule C
+                </Button>
+                <Button onClick={handlePdfScheduleC} className="gap-2">
+                  <Download className="h-4 w-4" />
+                  Schedule C PDF
                 </Button>
               </div>
             </div>
