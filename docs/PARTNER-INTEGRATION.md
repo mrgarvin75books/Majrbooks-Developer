@@ -112,6 +112,7 @@ All answers are JSON with `Cache-Control: no-store`. Errors are `{ "error": "<co
 | 403 | `integration_disabled` | The firm is unknown or switched off on our side |
 | 404 | `not_found` | No such client or transfer **for this firm** |
 | 409 | `conflict` | The reference or idempotency key already belongs to something else |
+| 422 | `not_eligible` | `partner-client-enroll` only: the client's service type doesn't include bookkeeping |
 | 429 | `too_many_attempts` | 5 upload links for one document; contact us |
 | 503 | `integration_not_configured` | The integration is off on our side |
 
@@ -157,6 +158,52 @@ Statuses map 1:1 to your UI: `pending` → **Pending**, `uploading` → **Upload
 MAJR Books now tells browsers that only `https://www.majrpro.com`, `https://majrpro.com` and MAJR Books itself may show it in a frame. Other sites get a blocked frame. Please embed `https://majrbooks.com/...`, not `majrbooks.vercel.app`, which is an old copy we no longer control.
 
 ---
+
+### 4.5 `partner-client-enroll`: the "+ Add to MAJR Books" button (built; not live until deployed)
+One call per click. It replaces calling `partner-client-match` by hand for bookkeeping clients; both endpoints share the same `external_ref` link, so they can be mixed.
+A drop-in kit for your side (server helper, button, list column/filters) is in [`docs/majr-pro-kit/`](majr-pro-kit/README.md).
+
+Request:
+```json
+{ "external_ref": "<your client id>", "service_type": "bookkeeping",
+  "client_name": "...", "email"?: "...", "phone"?: "...", "business_name"?: "...",
+  "address"?: "1 Main St, Austin, TX" | { "line1", "line2", "city", "state", "postal_code", "country" },
+  "entity_type"?: "S Corporation", "tax_id"?: "12-3456789",
+  "assigned_staff_email"?: "...", "service_notes"?: "...", "requested_by"?: "<staff email who clicked>",
+  "link_to_client_id"?: "<uuid>", "create_new"?: false }
+```
+- `service_type` is required: `tax_preparation`, `bookkeeping`, `tax_and_bookkeeping`, `tax_advisory` or `other`. Only **`bookkeeping`** and **`tax_and_bookkeeping`** can be added; anything else answers **422 `not_eligible`**.
+- The firm comes **only from the token**. Nothing in the body can choose a firm.
+- `tax_id` (EIN `12-3456789`, or SSN/ITIN `123-45-6789`; 9 bare digits are read as an EIN) is stored only if the firm opted in (`partner_links.sync_tax_id`, off by default). Otherwise it is dropped with the warning `tax_id_not_synced`. It is never logged.
+- `assigned_staff_email` must be the firm's main account or an active MAJR Books staff member of that firm. Otherwise the client is left unassigned, with the warning `assigned_staff_not_in_firm`.
+- Send `link_to_client_id` or `create_new`, not both.
+
+| Answer | When | Your next step |
+|---|---|---|
+| `{status:"created", message:"Client successfully added to MAJR Books!", client_id, client_name, profile_url, fields_filled, warnings, synced_at}` | Nobody in MAJR Books matched: the client was created with every field you sent | Store `client_id`; show the message, button "Added to MAJR Books ✓" then "View in MAJR Books" |
+| `{status:"needs_confirmation", message, candidates:[...]}` | No client has this `external_ref`, but this firm has unlinked clients with the same email, name or business name. **Nothing was created** | Show staff *"This client is already registered in MAJR Books. Would you like to link the existing client profile?"*. Call again with `link_to_client_id` or `create_new: true` |
+| `{status:"linked", ...}` | You sent `link_to_client_id`: that client now carries your `external_ref` | As for `created` |
+| `{status:"already_linked", ...}` | A client of this firm already carries this `external_ref` (a second click, or a retry) | As for `created`. Never a duplicate |
+
+**Existing MAJR Books data is never overwritten.** When linking, or on a repeat click, only **blank** fields are filled in. `fields_filled` names them (never their values).
+**Failures leave nothing behind.** Creating or linking-and-filling is one database statement, so it either completes or writes nothing. 5xx and network errors are safe to retry with the same body. Errors use the codes in the table above §4.1, plus `not_eligible` (422).
+
+### 4.6 `partner-client-status`: the client list column and filters
+Request `{ "external_refs": ["<your client id>", ...] }` (1–500, duplicates ignored). Answer:
+```json
+{ "clients": [
+    { "external_ref": "A1", "status": "added", "client_id": "...", "client_name": "...", "service_type": "bookkeeping",
+      "profile_url": "https://majrbooks.com/sso#to=%2Fclient%2F...", "last_synced_at": "..." },
+    { "external_ref": "A2", "status": "failed", "last_error": "internal_error", "last_attempt_at": "..." },
+    { "external_ref": "A3", "status": "not_added", "pending_confirmation": true, "last_attempt_at": "..." } ],
+  "counts": { "added": 1, "not_added": 1, "failed": 1 } }
+```
+`failed` means the **latest** attempt failed and the client isn't in MAJR Books. A later success clears it. Use it for the filters *Already Added*, *Not Yet Added* and *Synchronization Failed*. *Bookkeeping Required* is your own `service_type`.
+
+### 4.7 "View in MAJR Books"
+Open `https://majrbooks.com/sso#t=<new SSO token>&to=/client/<client_id>` in a new tab. Mint the token when the button is clicked; it works once.
+Option B frames can use `https://majrbooks.com/sso#to=/client/<client_id>` without a token.
+`to` accepts only `/client/<uuid>`, `/dashboard` and `/bookkeeping`; anything else opens the dashboard. If the browser is already signed in to MAJR Books and no token is sent, `/sso#to=...` opens the page directly. The `profile_url` in the answers above is this link without a token.
 
 ## 5. What we need from you
 

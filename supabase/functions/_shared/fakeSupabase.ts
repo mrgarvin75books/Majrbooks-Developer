@@ -1,7 +1,7 @@
 // TEST ONLY. A small in-memory stand-in for the service-role Supabase client,
 // covering what the partner endpoints use: table queries (select / insert /
-// update / delete with eq, is, ilike, not-null, lt, limit, maybeSingle,
-// single), the two partner RPCs (same rules as the SQL functions in
+// update / delete with eq, is, ilike, in, not-null, lt, limit, maybeSingle,
+// single), auth.admin.getUserById, the partner RPCs (same rules as the SQL functions in
 // 20261210100000_partner_integration.sql), and Storage (signed upload URLs,
 // list, remove). Not imported by any deployed function.
 
@@ -21,7 +21,12 @@ export class FakeSupabase {
     partner_document_transfers: [],
     audit_logs: [],
     team_members: [],
+    partner_client_syncs: [],
   };
+  /** auth.users stand-in: id -> email. */
+  users = new Map<string, string>();
+  /** When set, the next partner_enroll_client call fails with this message. */
+  failNextEnroll: string | null = null;
   objects = new Map<string, FakeStorageObject>(); // "bucket/path" -> object
   signedPaths: string[] = [];
 
@@ -102,6 +107,7 @@ export class FakeSupabase {
       is: (c: string, v: unknown) => (filters.push((r) => (r[c] ?? null) === v), chain),
       not: (c: string, _op: string, _v: unknown) => (filters.push((r) => r[c] !== null && r[c] !== undefined), chain),
       ilike: (c: string, p: string) => (filters.push((r) => typeof r[c] === "string" && likeToRegex(p).test(r[c] as string)), chain),
+      in: (c: string, vs: unknown[]) => (filters.push((r) => vs.includes(r[c])), chain),
       lt: (c: string, v: string) => (filters.push((r) => String(r[c]) < v), chain),
       order: () => chain,
       limit: (n: number) => ((limitN = n), chain),
@@ -140,7 +146,66 @@ export class FakeSupabase {
       c.external_ref = args.p_external_ref;
       return Promise.resolve({ data: "linked", error: null });
     }
+    if (name === "partner_enroll_client") return Promise.resolve(this.enroll(args));
     return Promise.resolve({ data: null, error: { message: `unknown rpc ${name}` } });
+  }
+
+  /** Same rules as public.partner_enroll_client (20261215100000_partner_client_enroll.sql). */
+  private enroll(args: Record<string, unknown>): { data: unknown; error: unknown } {
+    if (this.failNextEnroll) {
+      const message = this.failNextEnroll;
+      this.failNextEnroll = null;
+      return { data: null, error: { message } };
+    }
+    const keys = ["client_name", "email", "phone", "business_name", "address", "client_type", "tax_id", "service_type", "notes"];
+    const raw = (args.p_fields ?? {}) as Record<string, unknown>;
+    const f: Record<string, string> = {};
+    for (const k of keys) if (typeof raw[k] === "string" && (raw[k] as string).trim()) f[k] = (raw[k] as string).trim();
+    const staff = typeof raw.assigned_staff_id === "string" && raw.assigned_staff_id ? raw.assigned_staff_id : null;
+    const owner = args.p_owner, ref = args.p_external_ref, linkTo = args.p_link_to ?? null;
+    const clients = this.tables.clients;
+    const row = (id: unknown, outcome: string, filled: string[] = []) => ({ data: [{ client_id: id, outcome, filled }], error: null });
+
+    let c = clients.find((x) => x.user_id === owner && x.external_ref === ref);
+    let outcome: string;
+    if (c) {
+      if (linkTo && linkTo !== c.id) return row(c.id, "conflict");
+      outcome = "already_linked";
+    } else if (linkTo) {
+      c = clients.find((x) => x.id === linkTo && x.user_id === owner);
+      if (!c) return row(null, "not_found");
+      if (c.external_ref) return row(c.id, "conflict");
+      outcome = "linked";
+    } else {
+      if (!f.client_name) return { data: null, error: { message: "client_name is required to create a client" } };
+      const id = crypto.randomUUID();
+      clients.push({ id, user_id: owner, external_ref: ref, ...Object.fromEntries(keys.map((k) => [k, f[k] ?? null])), assigned_staff_id: staff });
+      const filled = Object.keys(f).sort();
+      if (staff) filled.push("assigned_staff_id");
+      return row(id, "created", filled);
+    }
+    const filled: string[] = [];
+    for (const k of keys) {
+      if (k === "client_name" || !f[k]) continue;
+      if (!String(c[k] ?? "").trim()) filled.push(k);
+    }
+    if (staff && !c.assigned_staff_id) filled.push("assigned_staff_id");
+    c.external_ref = ref;
+    for (const k of filled) c[k] = k === "assigned_staff_id" ? staff : f[k];
+    return row(c.id, outcome, filled.sort());
+  }
+
+  get auth() {
+    return {
+      admin: {
+        getUserById: (id: string) =>
+          Promise.resolve(
+            this.users.has(id)
+              ? { data: { user: { id, email: this.users.get(id) } }, error: null }
+              : { data: { user: null }, error: { message: "User not found" } },
+          ),
+      },
+    };
   }
 
   get storage() {

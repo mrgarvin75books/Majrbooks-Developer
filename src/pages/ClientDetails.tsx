@@ -14,6 +14,7 @@ import { EditInvoiceDialog } from "@/components/EditInvoiceDialog";
 import { RecurringInvoiceDialog } from "@/components/RecurringInvoiceDialog";
 import { EditClientDialog } from "@/components/EditClientDialog";
 import { AssignStaffSelect } from "@/components/firm/AssignStaffSelect";
+import { maskTaxId, serviceTypeLabel } from "@/lib/serviceTypes";
 import { ClientTransactionsCard } from "@/components/clients/ClientTransactionsCard";
 import {
   DropdownMenu,
@@ -52,6 +53,10 @@ interface Client {
   /** Present once the firm-workspace migration is installed. */
   assigned_staff_id?: string | null;
   client_type?: string | null;
+  /** Present once the MAJR Pro integration migrations are installed. */
+  external_ref?: string | null;
+  service_type?: string | null;
+  tax_id?: string | null;
 }
 
 interface Invoice {
@@ -419,7 +424,14 @@ const ClientDetails = () => {
               <ArrowLeft className="h-4 w-4" />
             </Button>
             <div>
-              <h1 className="text-3xl font-bold">{client.client_name}</h1>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="text-3xl font-bold">{client.client_name}</h1>
+                {client.external_ref && (
+                  <Badge variant="outline" title={`MAJR Pro client ${client.external_ref}`}>
+                    Connected to MAJR Pro
+                  </Badge>
+                )}
+              </div>
               <p className="text-muted-foreground">Client Details</p>
             </div>
           </div>
@@ -534,6 +546,33 @@ const ClientDetails = () => {
                   <div>
                     <p className="text-sm font-medium">Client Type</p>
                     <p className="text-sm text-muted-foreground">{client.client_type}</p>
+                  </div>
+                </div>
+              )}
+              {serviceTypeLabel(client.service_type) && (
+                <div className="flex items-center gap-3">
+                  <Briefcase className="h-4 w-4 text-muted-foreground" />
+                  <div>
+                    <p className="text-sm font-medium">Services</p>
+                    <p className="text-sm text-muted-foreground">{serviceTypeLabel(client.service_type)}</p>
+                  </div>
+                </div>
+              )}
+              {maskTaxId(client.tax_id) && (
+                <div className="flex items-center gap-3">
+                  <Hash className="h-4 w-4 text-muted-foreground" />
+                  <div>
+                    <p className="text-sm font-medium">EIN / Tax ID</p>
+                    <p className="text-sm text-muted-foreground">{maskTaxId(client.tax_id)}</p>
+                  </div>
+                </div>
+              )}
+              {client.external_ref && (
+                <div className="flex items-center gap-3">
+                  <Hash className="h-4 w-4 text-muted-foreground" />
+                  <div>
+                    <p className="text-sm font-medium">MAJR Pro Client ID</p>
+                    <p className="text-sm text-muted-foreground">{client.external_ref}</p>
                   </div>
                 </div>
               )}

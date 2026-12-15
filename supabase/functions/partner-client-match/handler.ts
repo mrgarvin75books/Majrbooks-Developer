@@ -33,52 +33,7 @@ import {
   readJsonObject,
   readPartnerSecrets,
 } from "../_shared/partnerAuth.ts";
-
-const MAX_CANDIDATES = 5;
-
-interface ClientRow {
-  id: string;
-  client_name: string;
-  business_name: string | null;
-  email: string | null;
-}
-
-/** Escapes a value for an exact ILIKE match (no wildcards). */
-function likeExact(value: string): string {
-  return value.replace(/[\\%_]/g, (c) => `\\${c}`);
-}
-
-async function findCandidates(
-  admin: SupabaseClient,
-  ownerId: string,
-  criteria: { email: string | null; clientName: string | null; businessName: string | null },
-): Promise<ClientRow[]> {
-  const found = new Map<string, ClientRow>();
-  const tries: [keyof ClientRow, string | null][] = [
-    ["email", criteria.email],
-    ["client_name", criteria.clientName],
-    ["business_name", criteria.businessName],
-    ["client_name", criteria.businessName],
-    ["business_name", criteria.clientName],
-  ];
-  for (const [column, value] of tries) {
-    if (!value || found.size >= MAX_CANDIDATES) continue;
-    const { data, error } = await admin
-      .from("clients")
-      .select("id, client_name, business_name, email")
-      .eq("user_id", ownerId)
-      .is("external_ref", null)
-      .ilike(column, likeExact(value))
-      .limit(20);
-    if (error) throw new Error(`candidate lookup failed: ${error.message}`);
-    // Re-check exactly in code: PostgREST also treats "*" as a wildcard.
-    for (const row of (data ?? []) as ClientRow[]) {
-      const cell = (row[column] ?? "").trim().toLowerCase();
-      if (cell === value.trim().toLowerCase() && found.size < MAX_CANDIDATES) found.set(row.id, row);
-    }
-  }
-  return [...found.values()];
-}
+import { candidateJson, findCandidates } from "../_shared/partnerClients.ts";
 
 export async function handle(
   req: Request,
@@ -166,12 +121,7 @@ export async function handle(
     const candidates = await findCandidates(admin, owner, { email, clientName, businessName });
     return partnerJson({
       status: "needs_confirmation",
-      candidates: candidates.map((c) => ({
-        client_id: c.id,
-        client_name: c.client_name,
-        business_name: c.business_name,
-        email: c.email,
-      })),
+      candidates: candidates.map(candidateJson),
     });
   } catch (error) {
     if (ownerForAudit && error instanceof PartnerError && error.code !== "invalid_request") {
