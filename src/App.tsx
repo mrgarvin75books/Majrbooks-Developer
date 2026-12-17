@@ -62,6 +62,7 @@ import ScheduleC from "./pages/ScheduleC";
 import AccountRegister from "./pages/AccountRegister";
 import BankAccounts from "./pages/BankAccounts";
 import BookTransactions from "./pages/BookTransactions";
+import Reconcile from "./pages/Reconcile";
 import BusinessHome from "./pages/BusinessHome";
 import ClientSubscriptions from "./pages/billing/ClientSubscriptions";
 import ProductRecommendations from "./pages/billing/ProductRecommendations";
@@ -217,6 +218,7 @@ const App = () => (
               <Route path="/accounts/:accountId/register" element={<AccountRegister />} />
               <Route path="/bank-accounts" element={<BankAccounts />} />
               <Route path="/books/transactions" element={<BookTransactions />} />
+              <Route path="/books/reconcile" element={<Reconcile />} />
               <Route path="/financial-dashboard" element={<FinancialDashboard />} />
               <Route path="/tasks" element={<Tasks />} />
               <Route path="/resources" element={<Resources />} />

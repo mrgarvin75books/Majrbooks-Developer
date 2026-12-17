@@ -146,6 +146,7 @@ export const businessNav: NavSection[] = [
         children: [
           { label: "Chart of accounts", path: "/chart-of-accounts" },
           { label: "Bank accounts", path: "/bank-accounts" },
+          { label: "Reconcile accounts", path: "/books/reconcile" },
           { label: "Journal entries and closing", path: "/journal-entries" },
         ],
       },
@@ -184,6 +185,7 @@ export const practiceNav: NavSection[] = [
         id: "client-books", label: "Client books", path: "/books/transactions", icon: BookOpen,
         children: [
           { label: "Transactions", path: "/books/transactions" },
+          { label: "Reconcile", path: "/books/reconcile" },
           { label: "Chart of accounts", path: "/chart-of-accounts" },
           { label: "Bank accounts", path: "/bank-accounts" },
           { label: "Journal entries", path: "/journal-entries" },

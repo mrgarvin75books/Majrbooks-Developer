@@ -829,6 +829,40 @@ export type Database = {
         }
         Relationships: []
       }
+      bank_reconciliations: {
+        Row: {
+          id: string
+          business_id: string
+          account_id: string
+          period_start: string | null
+          period_end: string
+          statement_beginning_balance: number
+          statement_ending_balance: number
+          status: string
+          adjustment_entry_id: string | null
+          adjustment_reason: string | null
+          completed_by: string | null
+          completed_at: string | null
+          created_by: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: { [key: string]: never }
+        Update: { [key: string]: never }
+        Relationships: []
+      }
+      reconciliation_cleared_lines: {
+        Row: {
+          reconciliation_id: string
+          journal_line_id: string
+          business_id: string
+          cleared_by: string | null
+          cleared_at: string
+        }
+        Insert: { [key: string]: never }
+        Update: { [key: string]: never }
+        Relationships: []
+      }
       bank_rules: {
         Row: {
           id: string
@@ -4157,6 +4191,56 @@ export type Database = {
         Args: { p_business_id: string; p_from: string[]; p_to: string[]; p_basis?: string | null }
         Returns: { col: number; section: string; line_key: string; line_label: string; line_sort: number; amount: number }[]
       }
+      reconciliation_accounts: {
+        Args: { p_business_id: string }
+        Returns: {
+          account_id: string; account_name: string; account_number: string | null; account_class: string; is_active: boolean
+          register_balance: number; last_reconciled_date: string | null; last_statement_balance: number | null
+          reconciliations: number; open_reconciliation_id: string | null; open_period_end: string | null; uncleared_count: number
+        }[]
+      }
+      reconciliation_summary: {
+        Args: { p_reconciliation_id: string }
+        Returns: {
+          id: string; business_id: string; account_id: string; account_name: string; account_class: string
+          period_start: string | null; period_end: string; status: string
+          statement_beginning_balance: number; statement_ending_balance: number
+          cleared_increases: number; cleared_decreases: number; cleared_count: number; cleared_balance: number; difference: number
+          uncleared_increases: number; uncleared_decreases: number; uncleared_count: number; register_balance: number
+          adjustment_entry_id: string | null; adjustment_reason: string | null
+          completed_at: string | null; completed_by: string | null; completed_by_name: string | null
+          created_at: string; can_undo: boolean
+        }[]
+      }
+      reconciliation_lines: {
+        Args: { p_reconciliation_id: string }
+        Returns: {
+          line_id: string; entry_id: string; entry_number: string | null; entry_date: string; memo: string | null
+          reference: string | null; description: string | null; source_type: string | null; source_id: string | null
+          debit: number; credit: number; amount: number; cleared: boolean
+        }[]
+      }
+      start_reconciliation: {
+        Args: {
+          p_business_id: string; p_account_id: string; p_period_end: string; p_statement_ending_balance: number
+          p_period_start?: string | null
+        }
+        Returns: string
+      }
+      update_reconciliation: {
+        Args: { p_reconciliation_id: string; p_period_end: string; p_statement_ending_balance: number; p_period_start?: string | null }
+        Returns: string
+      }
+      set_reconciliation_lines: {
+        Args: { p_reconciliation_id: string; p_line_ids: string[]; p_cleared: boolean }
+        Returns: number
+      }
+      complete_reconciliation: {
+        Args: { p_reconciliation_id: string; p_adjustment_reason?: string | null; p_adjustment_account_id?: string | null }
+        Returns: string
+      }
+      undo_reconciliation: { Args: { p_reconciliation_id: string; p_reason: string }; Returns: string }
+      delete_reconciliation: { Args: { p_reconciliation_id: string }; Returns: undefined }
       report_trial_balance: {
         Args: { p_business_id: string; p_as_of: string[]; p_basis?: string | null }
         Returns: {

@@ -47,6 +47,8 @@ export interface ReportMeta {
   period: string;
   basis: Basis;
   generatedAt: Date;
+  /** Replaces the basis line (reports where cash/accrual doesn't apply). */
+  basisText?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -344,6 +346,11 @@ export function buildTrialBalance(rows: TbRow[], columnLabels: string[]): Report
 /** Whether every check value is zero (true when the report has none). */
 export function checksOut(doc: Pick<ReportDoc, "check">): boolean {
   return !doc.check || doc.check.values.every((v) => v === 0);
+}
+
+/** The basis line of a report header. */
+export function metaBasisText(meta: Pick<ReportMeta, "basis" | "basisText">): string {
+  return meta.basisText ?? basisLabel(meta.basis);
 }
 
 export function basisLabel(basis: Basis): string {
