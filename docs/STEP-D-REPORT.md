@@ -1,6 +1,6 @@
 # Accounting modules: Step D, bank reconciliation
 
-Branch: `claude/exciting-cori-rm9nap` · 2026-12-17 · **Not yet installed on production.** The installer is `supabase/install/2026-12-20_bank_reconciliation.sql` (see "To install").
+Branch: `claude/exciting-cori-rm9nap` · 2026-12-17 · **Database installed on production on 2026-12-17** by the owner via the SQL Editor (`supabase/install/2026-12-20_bank_reconciliation.sql`). Result: 9 reconciliation functions; 2 tables with RLS; the lock trigger in place; 8 reconcilable accounts across all books; 0 reconciliations. The screen reaches majrbooks.com when this branch is merged to `main`.
 
 This is step D of the plan in `ACCOUNTING-MODULES-AUDIT-AND-PLAN.md` (§5.5). It builds on steps A, B and C, which are installed on production. It covers acceptance test 8: "Reconcile a bank statement and verify that the difference is zero."
 
