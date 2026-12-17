@@ -32,6 +32,7 @@ const SOURCE_LABELS: Record<string, string> = {
   payment: "Invoice payment",
   manual: "Journal entry",
   opening_balance: "Opening balance",
+  reconciliation: "Reconciliation adjustment",
 };
 
 export function sourceLabel(sourceType: string | null): string {
@@ -46,6 +47,7 @@ export function sourcePath(sourceType: string | null): string | null {
     case "invoice":
     case "payment": return "/invoices";
     case "opening_balance": return "/bank-accounts";
+    case "reconciliation": return "/books/reconcile";
     case "manual":
     case null: return "/journal-entries";
     default: return null;

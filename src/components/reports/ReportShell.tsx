@@ -18,7 +18,7 @@ import { formatMoney, type Cents } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { COMPARISON_LABELS, PRESET_LABELS, type Comparison, type PeriodPreset } from "@/lib/reportPeriods";
 import type { ReportFilters } from "@/components/reports/useReport";
-import { basisLabel, checksOut, type Basis, type ReportDoc, type ReportMeta } from "@/lib/reports";
+import { checksOut, metaBasisText, type Basis, type ReportDoc, type ReportMeta } from "@/lib/reports";
 import { exportReportCsv, exportReportPdf, exportReportXlsx, printReport } from "@/lib/reportExport";
 
 interface ControlsProps {
@@ -151,7 +151,7 @@ export function ReportHeading({ doc, meta }: { doc: ReportDoc; meta: ReportMeta 
         {meta.clientName ? `Client: ${meta.clientName}` : meta.booksName === meta.firmName ? "Firm books" : meta.booksName}
       </p>
       <h2 className="text-xl font-semibold">{doc.title}</h2>
-      <p className="text-sm text-muted-foreground">{meta.period} · {basisLabel(meta.basis)}</p>
+      <p className="text-sm text-muted-foreground">{meta.period} · {metaBasisText(meta)}</p>
     </div>
   );
 }

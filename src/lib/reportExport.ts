@@ -12,7 +12,7 @@ import autoTable, { type RowInput } from "jspdf-autotable";
 import * as XLSX from "xlsx";
 import { downloadCsv, type CsvCell } from "@/lib/csv";
 import { formatMoney, type Cents } from "@/lib/money";
-import { basisLabel, reportFileName, type ReportDoc, type ReportMeta, type ReportRow } from "@/lib/reports";
+import { metaBasisText, reportFileName, type ReportDoc, type ReportMeta, type ReportRow } from "@/lib/reports";
 
 const INDENT = "    ";
 
@@ -27,7 +27,7 @@ export function headerLines(doc: Pick<ReportDoc, "title">, meta: ReportMeta): st
     meta.clientName ? `Client: ${meta.clientName}` : meta.booksName === meta.firmName ? "Firm books" : `Books: ${meta.booksName}`,
     doc.title,
     meta.period,
-    basisLabel(meta.basis),
+    metaBasisText(meta),
     `Generated ${generatedLabel(meta.generatedAt)}`,
   ];
 }
