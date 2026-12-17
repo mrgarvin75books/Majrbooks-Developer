@@ -66,6 +66,7 @@ export const QuickAddRetainerDialog = ({ open, onOpenChange }: QuickAddRetainerD
       
       const { error } = await supabase.from("recurring_invoices").insert({
         user_id: firmId,
+        client_id: formData.client_id,
         client_name: selectedClient?.client_name || "Unknown",
         client_email: selectedClient?.email || null,
         invoice_number_prefix: `RET-${Date.now().toString().slice(-6)}`,

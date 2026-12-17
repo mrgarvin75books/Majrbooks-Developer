@@ -17,6 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { format, subDays } from "date-fns";
 import { FileText } from "lucide-react";
+import { ledgerErrorMessage } from "@/hooks/useCurrentBusiness";
 
 interface ConvertTimeToInvoiceDialogProps {
   open: boolean;
@@ -96,48 +97,34 @@ export default function ConvertTimeToInvoiceDialog({
 
       const selectedTimeEntries = billableEntries?.filter(e => selectedEntries.has(e.id)) || [];
       
-      // Group by client/project for invoice
-      const totalHours = selectedTimeEntries.reduce((sum, e) => sum + Number(e.total_hours), 0);
-      const amount = totalHours * hourlyRate;
-
       // Get client name from first project or use default
       const clientName = selectedTimeEntries[0]?.projects?.client_name || "Time Billing Client";
 
-      // Generate invoice number
-      const timestamp = Date.now();
-      const invoiceNumber = `INV-TIME-${timestamp}`;
-
-      // Create invoice
-      const { data: invoice, error: invoiceError } = await supabase
-        .from("invoices")
-        .insert({
-          user_id: user.id,
-          invoice_number: invoiceNumber,
-          client_name: clientName,
-          amount: amount,
-          subtotal: amount,
-          due_date: format(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), "yyyy-MM-dd"),
-          status: "draft",
-          notes: `Time entries from ${dateFrom} to ${dateTo}`,
-        })
-        .select()
-        .single();
-
-      if (invoiceError) throw invoiceError;
-
-      // Create line items for each time entry
-      const lineItems = selectedTimeEntries.map(entry => ({
-        invoice_id: invoice.id,
-        description: `${entry.projects?.name || "General Work"} - ${format(new Date(entry.entry_date), "MMM d, yyyy")}${entry.notes ? `: ${entry.notes}` : ""}`,
-        quantity: Number(entry.total_hours),
+      // One line per time entry. save_invoice() writes the invoice and its
+      // lines together, works out the total from the lines, numbers it and
+      // keeps it as a draft (not in the books until sent). It is saved to
+      // the firm the user works for.
+      const lines = selectedTimeEntries.filter(entry => Number(entry.total_hours) > 0).map(entry => ({
+        description: `${entry.projects?.name || "General Work"} - ${format(new Date(entry.entry_date + "T00:00:00"), "MMM d, yyyy")}${entry.notes ? `: ${entry.notes}` : ""}`,
+        quantity: Math.round(Number(entry.total_hours) * 100) / 100,
         rate: entry.projects?.billing_rate || hourlyRate,
       }));
 
-      const { error: lineItemsError } = await supabase
-        .from("invoice_line_items")
-        .insert(lineItems);
+      const { data: invoiceId, error: saveError } = await supabase.rpc("save_invoice", {
+        p_invoice_id: null,
+        p_invoice: {
+          client_name: clientName,
+          due_date: format(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), "yyyy-MM-dd"),
+          status: "draft",
+          notes: `Time entries from ${dateFrom} to ${dateTo}`,
+        },
+        p_lines: lines,
+      });
+      if (saveError) throw new Error(ledgerErrorMessage(saveError));
 
-      if (lineItemsError) throw lineItemsError;
+      const { data: invoice, error: invoiceError } = await supabase
+        .from("invoices").select("id, invoice_number").eq("id", invoiceId as string).single();
+      if (invoiceError) throw invoiceError;
 
       // Mark time entries as billed (update is_billable to false to track)
       // Note: In a real app, you might want a separate "billed" flag
@@ -152,7 +139,7 @@ export default function ConvertTimeToInvoiceDialog({
       onOpenChange(false);
       onSuccess?.();
     },
-    onError: (error: any) => {
+    onError: (error: Error) => {
       toast.error(error.message);
     },
   });

@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { format } from "date-fns";
+import { INVOICE_STATUS_LABEL, invoiceDisplayStatus, type InvoiceStatus } from "@/lib/invoices";
 
 interface ClientInvoice {
   id: string;
@@ -66,7 +67,8 @@ const ClientInvoices = () => {
         const uniqueInvoices = data.filter((invoice, index, self) =>
           index === self.findIndex((i) => i.id === invoice.id)
         );
-        setInvoices(uniqueInvoices);
+        // Show what each invoice is now (overdue is worked out from the due date).
+        setInvoices(uniqueInvoices.map((inv) => ({ ...inv, status: invoiceDisplayStatus(inv) })));
       }
     } catch (error) {
       console.error("Error loading invoices:", error);
@@ -84,7 +86,7 @@ const ClientInvoices = () => {
       const doc = new jsPDF();
       const amountPaid = invoice.amount_paid || 0;
       const balance = invoice.amount - amountPaid;
-      const statusLabel = invoice.status.charAt(0).toUpperCase() + invoice.status.slice(1);
+      const statusLabel = INVOICE_STATUS_LABEL[invoice.status as InvoiceStatus] ?? invoice.status;
 
       // Header bar
       doc.setFillColor(79, 70, 229);
@@ -110,7 +112,7 @@ const ClientInvoices = () => {
       // Status badge
       const statusColors: Record<string, [number, number, number]> = {
         paid:    [22, 163, 74],
-        pending: [217, 119, 6],
+        partially_paid: [217, 119, 6],
         sent:    [37, 99, 235],
         overdue: [220, 38, 38],
       };
@@ -205,12 +207,18 @@ const ClientInvoices = () => {
             Paid
           </Badge>
         );
-      case "pending":
       case "sent":
         return (
           <Badge className="bg-amber-500/10 text-amber-600 border-amber-200">
             <Clock className="h-3 w-3 mr-1" />
-            Pending
+            Due
+          </Badge>
+        );
+      case "partially_paid":
+        return (
+          <Badge className="bg-amber-500/10 text-amber-600 border-amber-200">
+            <Clock className="h-3 w-3 mr-1" />
+            Partially paid
           </Badge>
         );
       case "overdue":
@@ -222,8 +230,8 @@ const ClientInvoices = () => {
         );
       default:
         return (
-          <Badge variant="secondary" className="capitalize">
-            {status}
+          <Badge variant="secondary">
+            {INVOICE_STATUS_LABEL[status as InvoiceStatus] ?? status}
           </Badge>
         );
     }
@@ -238,7 +246,7 @@ const ClientInvoices = () => {
 
   // Calculate totals
   const totalOutstanding = invoices
-    .filter(inv => inv.status !== "paid")
+    .filter(inv => inv.status !== "paid" && inv.status !== "void")
     .reduce((sum, inv) => sum + (inv.amount - (inv.amount_paid || 0)), 0);
 
   if (loading) {
@@ -301,9 +309,10 @@ const ClientInvoices = () => {
                 <SelectContent>
                   <SelectItem value="all">All Statuses</SelectItem>
                   <SelectItem value="paid">Paid</SelectItem>
-                  <SelectItem value="pending">Pending</SelectItem>
-                  <SelectItem value="sent">Sent</SelectItem>
+                  <SelectItem value="sent">Due</SelectItem>
+                  <SelectItem value="partially_paid">Partially paid</SelectItem>
                   <SelectItem value="overdue">Overdue</SelectItem>
+                  <SelectItem value="void">Void</SelectItem>
                 </SelectContent>
               </Select>
             </div>

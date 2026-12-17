@@ -56,7 +56,8 @@ const SalesTaxSummary = () => {
         .eq("user_id", firmId)
         .gte("issue_date", format(startDate, "yyyy-MM-dd"))
         .lte("issue_date", format(endDate, "yyyy-MM-dd"))
-        .not("tax_name", "is", null);
+        .not("tax_name", "is", null)
+        .not("status", "in", "(draft,void,cancelled)"); // only invoices in the books
 
       if (error) throw error;
 

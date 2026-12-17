@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { invoiceDisplayStatus } from "@/lib/invoices";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -36,6 +37,8 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; icon: React.
   sent:    { label: "Sent",    color: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400",     icon: <Clock className="h-4 w-4 text-blue-500" /> },
   overdue: { label: "Overdue", color: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400",        icon: <AlertCircle className="h-4 w-4 text-red-500" /> },
   draft:   { label: "Draft",   color: "bg-gray-100 text-gray-600",                                            icon: <Clock className="h-4 w-4 text-gray-400" /> },
+  partially_paid: { label: "Partially paid", color: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400", icon: <Clock className="h-4 w-4 text-amber-500" /> },
+  void:    { label: "Void",    color: "bg-gray-100 text-gray-600",                                            icon: <Clock className="h-4 w-4 text-gray-400" /> },
 };
 
 function fmt(n: number) {
@@ -81,7 +84,7 @@ const ClientPortal = ({ preview = false }: ClientPortalProps) => {
         .or(`client_email.eq.${user?.email},client_user_id.eq.${user?.id}`)
         .order("created_at", { ascending: false })
         .limit(50);
-      setInvoices(data || []);
+      setInvoices((data || []).map((inv) => ({ ...inv, status: invoiceDisplayStatus(inv) })));
     } finally {
       setLoading(false);
     }
@@ -90,7 +93,7 @@ const ClientPortal = ({ preview = false }: ClientPortalProps) => {
   const totalInvoices = invoices.length;
   const paidCount = invoices.filter(i => i.status === "paid").length;
   const outstanding = invoices
-    .filter(i => i.status !== "paid" && i.status !== "draft")
+    .filter(i => i.status !== "paid" && i.status !== "draft" && i.status !== "void")
     .reduce((sum, i) => sum + (i.amount - (i.amount_paid || 0)), 0);
   const overdueCount = invoices.filter(i => i.status === "overdue").length;
   const recent = invoices.slice(0, 5);

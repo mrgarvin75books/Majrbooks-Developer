@@ -11,6 +11,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { Plus, Trash2 } from "lucide-react";
 import { format } from "date-fns";
+import { ledgerErrorMessage } from "@/hooks/useCurrentBusiness";
 
 interface LineItem {
   id: string;
@@ -22,6 +23,7 @@ interface LineItem {
 interface RecurringInvoiceDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  clientId?: string | null;
   clientName: string;
   clientEmail: string;
 }
@@ -29,6 +31,7 @@ interface RecurringInvoiceDialogProps {
 export const RecurringInvoiceDialog = ({
   open,
   onOpenChange,
+  clientId,
   clientName,
   clientEmail,
 }: RecurringInvoiceDialogProps) => {
@@ -41,6 +44,7 @@ export const RecurringInvoiceDialog = ({
     frequency: "monthly",
     start_date: format(new Date(), "yyyy-MM-dd"),
     end_date: "",
+    due_days: "30",
     notes: "",
     terms: "",
     auto_send: false,
@@ -65,23 +69,7 @@ export const RecurringInvoiceDialog = ({
   };
 
   const calculateSubtotal = () => {
-    return lineItems.reduce((sum, item) => sum + item.rate * item.quantity, 0);
-  };
-
-  const calculateNextRunDate = () => {
-    const startDate = new Date(formData.start_date);
-    switch (formData.frequency) {
-      case "weekly":
-        return startDate;
-      case "monthly":
-        return startDate;
-      case "quarterly":
-        return startDate;
-      case "yearly":
-        return startDate;
-      default:
-        return startDate;
-    }
+    return lineItems.reduce((sum, item) => sum + Math.round(item.rate * item.quantity * 100) / 100, 0);
   };
 
   const handleSubmit = async () => {
@@ -97,19 +85,26 @@ export const RecurringInvoiceDialog = ({
       return;
     }
 
+    if (lineItems.some((item) => !item.description.trim())) {
+      toast({ title: "Check the lines", description: "Every line needs a description.", variant: "destructive" });
+      return;
+    }
+
     setLoading(true);
     try {
-      const nextRunDate = calculateNextRunDate();
-      
+      // The first invoice is dated the start date; later ones follow the
+      // schedule from it. The database creates each period's invoice once.
       const recurringInvoiceData = {
         user_id: firmId,
+        client_id: clientId ?? null,
         client_name: clientName,
         client_email: clientEmail || null,
         invoice_number_prefix: formData.invoice_number_prefix,
         frequency: formData.frequency,
         start_date: formData.start_date,
         end_date: formData.end_date || null,
-        next_run_date: format(nextRunDate, "yyyy-MM-dd"),
+        next_run_date: formData.start_date,
+        due_days: Math.min(Math.max(parseInt(formData.due_days, 10) || 0, 0), 365),
         status: "active",
         notes: formData.notes || null,
         terms: formData.terms || null,
@@ -146,13 +141,14 @@ export const RecurringInvoiceDialog = ({
       });
 
       onOpenChange(false);
-      
+
       // Reset form
       setFormData({
         invoice_number_prefix: "INV",
         frequency: "monthly",
         start_date: format(new Date(), "yyyy-MM-dd"),
         end_date: "",
+        due_days: "30",
         notes: "",
         terms: "",
         auto_send: false,
@@ -161,8 +157,8 @@ export const RecurringInvoiceDialog = ({
     } catch (error) {
       console.error("Error creating recurring invoice:", error);
       toast({
-        title: "Error",
-        description: "Failed to create recurring invoice",
+        title: "Recurring invoice not created",
+        description: ledgerErrorMessage(error),
         variant: "destructive",
       });
     } finally {
@@ -196,9 +192,10 @@ export const RecurringInvoiceDialog = ({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="weekly">Weekly</SelectItem>
+                  <SelectItem value="biweekly">Every two weeks</SelectItem>
                   <SelectItem value="monthly">Monthly</SelectItem>
                   <SelectItem value="quarterly">Quarterly</SelectItem>
-                  <SelectItem value="yearly">Yearly</SelectItem>
+                  <SelectItem value="yearly">Annually</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -219,6 +216,14 @@ export const RecurringInvoiceDialog = ({
                 type="date"
                 value={formData.end_date}
                 onChange={(e) => setFormData({ ...formData, end_date: e.target.value })}
+              />
+            </div>
+            <div>
+              <Label>Days until due</Label>
+              <Input
+                inputMode="numeric"
+                value={formData.due_days}
+                onChange={(e) => setFormData({ ...formData, due_days: e.target.value })}
               />
             </div>
           </div>
@@ -309,7 +314,7 @@ export const RecurringInvoiceDialog = ({
               checked={formData.auto_send}
               onCheckedChange={(checked) => setFormData({ ...formData, auto_send: checked })}
             />
-            <Label>Automatically send invoices to client</Label>
+            <Label>Send each invoice automatically (otherwise it is created as a draft for review)</Label>
           </div>
 
           <div className="flex justify-end gap-2">

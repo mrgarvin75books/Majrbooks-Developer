@@ -1,22 +1,28 @@
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import { usePermissions } from "@/hooks/usePermissions";
 import Layout from "@/components/Layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { useToast } from "@/hooks/use-toast";
-import { Plus, FileText, Trash2, DollarSign } from "lucide-react";
+import { DollarSign, FileText, Plus } from "lucide-react";
 import RecordPaymentDialog from "@/components/RecordPaymentDialog";
+import { formatMoney, toCents } from "@/lib/money";
+import {
+  INVOICE_STATUS_CLASS,
+  INVOICE_STATUS_LABEL,
+  formatInvoiceDate,
+  invoiceBalanceCents,
+  invoiceDisplayStatus,
+  type InvoiceStatus,
+} from "@/lib/invoices";
 
-interface Invoice {
+interface InvoiceRow {
   id: string;
   invoice_number: string;
   client_name: string;
@@ -26,381 +32,142 @@ interface Invoice {
   status: string;
   issue_date: string;
   due_date: string;
-  notes: string | null;
+  invoice_line_items: { description: string; position: number | null }[];
 }
 
+const FILTERS: { label: string; value: string; match: (s: InvoiceStatus) => boolean }[] = [
+  { label: "All", value: "all", match: () => true },
+  { label: "Outstanding", value: "outstanding", match: (s) => s === "sent" || s === "partially_paid" || s === "overdue" },
+  { label: "Overdue", value: "overdue", match: (s) => s === "overdue" },
+  { label: "Paid", value: "paid", match: (s) => s === "paid" },
+  { label: "Draft", value: "draft", match: (s) => s === "draft" },
+  { label: "Void", value: "void", match: (s) => s === "void" },
+];
+
+/** The firm's invoices with their worked-out status and balance. */
 const Invoices = () => {
-  const { user, firmId } = useAuth();
-  const { toast } = useToast();
+  const { firmId } = useAuth();
+  const { hasModuleAccess } = usePermissions();
+  const canEdit = hasModuleAccess("invoices", "edit");
   const location = useLocation();
   const navigate = useNavigate();
-  const [invoices, setInvoices] = useState<Invoice[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
+  const [paying, setPaying] = useState<InvoiceRow | null>(null);
+  const filter = FILTERS.find((f) => f.value === new URLSearchParams(location.search).get("status")) ?? FILTERS[0];
 
-  const statusFilter = new URLSearchParams(location.search).get("status") ?? "all";
-
-  const filteredInvoices = invoices.filter((inv) => {
-    if (statusFilter === "outstanding") return inv.status !== "paid";
-    if (statusFilter === "paid") return inv.status === "paid";
-    return true;
-  });
-  const [open, setOpen] = useState(false);
-  const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
-  const [paymentDialogOpen, setPaymentDialogOpen] = useState(false);
-
-  const [formData, setFormData] = useState({
-    invoice_number: `INV-${Date.now()}`,
-    client_name: "",
-    client_email: "",
-    amount: "",
-    status: "draft",
-    issue_date: new Date().toISOString().split('T')[0],
-    due_date: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-    notes: "",
-  });
-
-  useEffect(() => {
-    if (user) {
-      fetchInvoices();
-    }
-  }, [user]);
-
-  const fetchInvoices = async () => {
-    try {
-      const { data } = await supabase
+  const invoices = useQuery({
+    queryKey: ["invoices", firmId],
+    enabled: !!firmId,
+    queryFn: async () => {
+      const { data, error } = await supabase
         .from("invoices")
-        .select("*")
-        .eq("user_id", firmId)
-        .order("created_at", { ascending: false });
-
-      if (data) setInvoices(data);
-    } catch (error) {
-      console.error("Error fetching invoices:", error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    try {
-      const { error } = await supabase.from("invoices").insert({
-        user_id: firmId,
-        invoice_number: formData.invoice_number,
-        client_name: formData.client_name,
-        client_email: formData.client_email || null,
-        amount: parseFloat(formData.amount),
-        status: formData.status,
-        issue_date: formData.issue_date,
-        due_date: formData.due_date,
-        notes: formData.notes || null,
-      });
-
+        .select("id, invoice_number, client_name, client_email, amount, amount_paid, status, issue_date, due_date, invoice_line_items(description, position)")
+        .eq("user_id", firmId as string)
+        .order("issue_date", { ascending: false })
+        .order("invoice_number", { ascending: false });
       if (error) throw error;
+      return (data ?? []) as unknown as InvoiceRow[];
+    },
+  });
 
-      toast({
-        title: "Invoice created!",
-        description: "Your invoice has been created successfully.",
-      });
+  const rows = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return (invoices.data ?? [])
+      .map((inv) => ({ inv, status: invoiceDisplayStatus(inv) }))
+      .filter(({ inv, status }) => filter.match(status)
+        && (!term || inv.invoice_number.toLowerCase().includes(term) || inv.client_name.toLowerCase().includes(term)));
+  }, [invoices.data, filter, search]);
 
-      setOpen(false);
-      setFormData({
-        invoice_number: `INV-${Date.now()}`,
-        client_name: "",
-        client_email: "",
-        amount: "",
-        status: "draft",
-        issue_date: new Date().toISOString().split('T')[0],
-        due_date: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-        notes: "",
-      });
-      fetchInvoices();
-    } catch (error: any) {
-      toast({
-        variant: "destructive",
-        title: "Error",
-        description: error.message,
-      });
-    }
+  const describe = (inv: InvoiceRow) => {
+    const items = [...(inv.invoice_line_items ?? [])].sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+    if (!items.length) return "—";
+    return items.length > 1 ? `${items[0].description} +${items.length - 1} more` : items[0].description;
   };
-
-  const handleDelete = async (id: string) => {
-    try {
-      const { error } = await supabase.from("invoices").delete().eq("id", id);
-
-      if (error) throw error;
-
-      toast({
-        title: "Invoice deleted",
-        description: "Invoice removed successfully.",
-      });
-
-      fetchInvoices();
-    } catch (error: any) {
-      toast({
-        variant: "destructive",
-        title: "Error",
-        description: error.message,
-      });
-    }
-  };
-
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount);
-  };
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case "paid":
-        return "default";
-      case "pending":
-        return "secondary";
-      case "overdue":
-        return "destructive";
-      default:
-        return "outline";
-    }
-  };
-
-const handleRecordPayment = (invoice: Invoice) => {
-    toast({ title: `Recording payment for ${invoice.invoice_number}...` });
-    setSelectedInvoice(invoice);
-    setPaymentDialogOpen(true);
-  };
-
-  if (loading) {
-    return (
-      <Layout>
-        <div className="flex items-center justify-center h-64">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
-        </div>
-      </Layout>
-    );
-  }
 
   return (
     <Layout>
       <div className="space-y-6">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-4xl font-bold mb-2">Invoices</h1>
-            <p className="text-muted-foreground">Create and manage client invoices</p>
+            <p className="text-muted-foreground">Bill clients and track what they owe</p>
           </div>
-
-          <Dialog open={open} onOpenChange={setOpen}>
-            <DialogTrigger asChild>
-              <Button className="gap-2">
-                <Plus className="h-4 w-4" />
-                Create Invoice
-              </Button>
-            </DialogTrigger>
-            <DialogContent className="sm:max-w-[500px] max-h-[90vh] overflow-y-auto">
-              <DialogHeader>
-                <DialogTitle>New Invoice</DialogTitle>
-                <DialogDescription>Create a new invoice for your client</DialogDescription>
-              </DialogHeader>
-
-              <form onSubmit={handleSubmit} className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="invoice_number">Invoice Number</Label>
-                  <Input
-                    id="invoice_number"
-                    value={formData.invoice_number}
-                    onChange={(e) => setFormData({ ...formData, invoice_number: e.target.value })}
-                    required
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="client_name">Client Name</Label>
-                  <Input
-                    id="client_name"
-                    placeholder="Acme Corp"
-                    value={formData.client_name}
-                    onChange={(e) => setFormData({ ...formData, client_name: e.target.value })}
-                    required
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="client_email">Client Email (Optional)</Label>
-                  <Input
-                    id="client_email"
-                    type="email"
-                    placeholder="client@example.com"
-                    value={formData.client_email}
-                    onChange={(e) => setFormData({ ...formData, client_email: e.target.value })}
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="amount">Amount</Label>
-                  <Input
-                    id="amount"
-                    type="number"
-                    step="0.01"
-                    placeholder="0.00"
-                    value={formData.amount}
-                    onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
-                    required
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <Label>Status</Label>
-                  <Select value={formData.status} onValueChange={(value) => setFormData({ ...formData, status: value })}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="draft">Draft</SelectItem>
-                      <SelectItem value="sent">Sent</SelectItem>
-                      <SelectItem value="paid">Paid</SelectItem>
-                      <SelectItem value="overdue">Overdue</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="issue_date">Issue Date</Label>
-                    <Input
-                      id="issue_date"
-                      type="date"
-                      value={formData.issue_date}
-                      onChange={(e) => setFormData({ ...formData, issue_date: e.target.value })}
-                      required
-                    />
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label htmlFor="due_date">Due Date</Label>
-                    <Input
-                      id="due_date"
-                      type="date"
-                      value={formData.due_date}
-                      onChange={(e) => setFormData({ ...formData, due_date: e.target.value })}
-                      required
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="notes">Notes (Optional)</Label>
-                  <Textarea
-                    id="notes"
-                    placeholder="Additional invoice notes..."
-                    value={formData.notes}
-                    onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-                    rows={3}
-                  />
-                </div>
-
-                <Button type="submit" className="w-full">
-                  Create Invoice
-                </Button>
-              </form>
-            </DialogContent>
-          </Dialog>
+          {canEdit && (
+            <Button className="gap-2" onClick={() => navigate("/invoice/new")}>
+              <Plus className="h-4 w-4" />New invoice
+            </Button>
+          )}
         </div>
 
-        {/* Filter tabs */}
-        <div className="flex gap-2">
-          {[
-            { label: "All", value: "all" },
-            { label: "Outstanding", value: "outstanding" },
-            { label: "Paid", value: "paid" },
-          ].map((tab) => (
+        <div className="flex flex-wrap items-center gap-2">
+          {FILTERS.map((tab) => (
             <button
               key={tab.value}
               onClick={() => navigate(tab.value === "all" ? "/invoices" : `/invoices?status=${tab.value}`)}
               className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors ${
-                statusFilter === tab.value
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-muted text-muted-foreground hover:bg-muted/80"
+                filter.value === tab.value ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:bg-muted/80"
               }`}
             >
               {tab.label}
             </button>
           ))}
+          <Input className="ml-auto max-w-xs" placeholder="Search number or client" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
 
         <Card>
           <CardHeader>
-            <CardTitle>
-              {statusFilter === "outstanding" ? "Outstanding Invoices" : statusFilter === "paid" ? "Paid Invoices" : "All Invoices"}
-            </CardTitle>
+            <CardTitle>{filter.value === "all" ? "All invoices" : `${filter.label} invoices`}</CardTitle>
           </CardHeader>
           <CardContent>
-            {filteredInvoices.length === 0 ? (
+            {invoices.isLoading ? (
+              <div className="py-12 text-center text-muted-foreground">Loading…</div>
+            ) : invoices.isError ? (
+              <div className="py-12 text-center text-destructive">Invoices could not be loaded.</div>
+            ) : rows.length === 0 ? (
               <div className="text-center py-12 text-muted-foreground">
                 <FileText className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                <p>No invoices yet. Create your first invoice to get started!</p>
+                <p>{(invoices.data ?? []).length === 0 ? "No invoices yet." : "No invoices match."}</p>
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Invoice #</TableHead>
+                      <TableHead>Number</TableHead>
                       <TableHead>Client</TableHead>
-                      <TableHead>Amount</TableHead>
-                      <TableHead>Paid</TableHead>
-                      <TableHead>Remaining</TableHead>
+                      <TableHead>Invoice date</TableHead>
+                      <TableHead>Due date</TableHead>
+                      <TableHead>Service</TableHead>
+                      <TableHead className="text-right">Amount</TableHead>
+                      <TableHead className="text-right">Paid</TableHead>
+                      <TableHead className="text-right">Balance</TableHead>
                       <TableHead>Status</TableHead>
-                      <TableHead>Issue Date</TableHead>
-                      <TableHead>Due Date</TableHead>
                       <TableHead className="text-right">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {filteredInvoices.map((invoice) => {
-                      const amountPaid = invoice.amount_paid || 0;
-                      const remaining = invoice.amount - amountPaid;
+                    {rows.map(({ inv, status }) => {
+                      const balance = status === "void" ? 0 : invoiceBalanceCents(inv);
                       return (
-                        <TableRow key={invoice.id}>
-                          <TableCell className="font-medium">{invoice.invoice_number}</TableCell>
+                        <TableRow key={inv.id} className="cursor-pointer" onClick={() => navigate(`/invoice/${inv.id}`)}>
+                          <TableCell className="font-medium">{inv.invoice_number}</TableCell>
                           <TableCell>
-                            <div>
-                              <div className="font-medium">{invoice.client_name}</div>
-                              {invoice.client_email && (
-                                <div className="text-sm text-muted-foreground">{invoice.client_email}</div>
-                              )}
-                            </div>
+                            <div className="font-medium">{inv.client_name}</div>
+                            {inv.client_email && <div className="text-sm text-muted-foreground">{inv.client_email}</div>}
                           </TableCell>
-                          <TableCell className="font-semibold">{formatCurrency(invoice.amount)}</TableCell>
-                          <TableCell className="text-success">{formatCurrency(amountPaid)}</TableCell>
-                          <TableCell className={remaining > 0 ? "text-destructive" : "text-muted-foreground"}>
-                            {formatCurrency(remaining)}
-                          </TableCell>
-                          <TableCell>
-                            <Badge variant={getStatusColor(invoice.status)}>
-                              {invoice.status}
-                            </Badge>
-                          </TableCell>
-                          <TableCell>{new Date(invoice.issue_date).toLocaleDateString()}</TableCell>
-                          <TableCell>{new Date(invoice.due_date).toLocaleDateString()}</TableCell>
-                          <TableCell className="text-right">
-                            <div className="flex items-center justify-end gap-2">
-                              {invoice.status !== 'paid' && remaining > 0 && (
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={() => handleRecordPayment(invoice)}
-                                >
-                                  <DollarSign className="h-4 w-4 mr-1" />
-                                  Record Payment
-                                </Button>
-                              )}
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => handleDelete(invoice.id)}
-                              >
-                                <Trash2 className="h-4 w-4" />
+                          <TableCell className="whitespace-nowrap">{formatInvoiceDate(inv.issue_date)}</TableCell>
+                          <TableCell className="whitespace-nowrap">{formatInvoiceDate(inv.due_date)}</TableCell>
+                          <TableCell className="max-w-[220px] truncate" title={describe(inv)}>{describe(inv)}</TableCell>
+                          <TableCell className="text-right tabular-nums">{formatMoney(toCents(inv.amount))}</TableCell>
+                          <TableCell className="text-right tabular-nums">{formatMoney(toCents(inv.amount_paid ?? 0))}</TableCell>
+                          <TableCell className={`text-right tabular-nums ${balance > 0 ? "font-semibold" : "text-muted-foreground"}`}>{formatMoney(balance)}</TableCell>
+                          <TableCell><Badge className={INVOICE_STATUS_CLASS[status]}>{INVOICE_STATUS_LABEL[status]}</Badge></TableCell>
+                          <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
+                            {canEdit && status !== "draft" && status !== "void" && balance > 0 && (
+                              <Button variant="outline" size="sm" onClick={() => setPaying(inv)}>
+                                <DollarSign className="h-4 w-4 mr-1" />Record payment
                               </Button>
-                            </div>
+                            )}
                           </TableCell>
                         </TableRow>
                       );
@@ -413,10 +180,10 @@ const handleRecordPayment = (invoice: Invoice) => {
         </Card>
 
         <RecordPaymentDialog
-          invoice={selectedInvoice}
-          open={paymentDialogOpen}
-          onOpenChange={setPaymentDialogOpen}
-          onSuccess={fetchInvoices}
+          invoice={paying ? { ...paying, amount: Number(paying.amount), amount_paid: Number(paying.amount_paid ?? 0) } : null}
+          open={!!paying}
+          onOpenChange={(o) => !o && setPaying(null)}
+          onSuccess={() => invoices.refetch()}
         />
       </div>
     </Layout>

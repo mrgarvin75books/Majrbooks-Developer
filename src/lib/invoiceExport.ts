@@ -14,6 +14,7 @@ interface Invoice {
   client_name: string;
   client_email?: string | null;
   subtotal?: number;
+  discount?: number;
   tax?: number;
   amount_paid?: number;
   reference?: string | null;
@@ -34,6 +35,12 @@ interface Client {
   business_name: string | null;
   address: string | null;
 }
+
+/** YYYY-MM-DD as a local date (new Date("2026-03-01") is UTC midnight, the day before in the Americas). */
+const localDate = (iso: string) => {
+  const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+  return new Date(y, m - 1, d);
+};
 
 export const exportInvoiceToPDF = (
   invoice: Invoice, 
@@ -62,8 +69,8 @@ export const exportInvoiceToPDF = (
   doc.setFontSize(10);
   doc.setTextColor(40, 40, 40);
   doc.text(`Invoice #: ${invoice.invoice_number}`, 140, 40);
-  doc.text(`Issue Date: ${format(new Date(invoice.issue_date), "MMM dd, yyyy")}`, 140, 45);
-  doc.text(`Due Date: ${format(new Date(invoice.due_date), "MMM dd, yyyy")}`, 140, 50);
+  doc.text(`Issue Date: ${format(localDate(invoice.issue_date), "MMM dd, yyyy")}`, 140, 45);
+  doc.text(`Due Date: ${format(localDate(invoice.due_date), "MMM dd, yyyy")}`, 140, 50);
   
   if (invoice.reference) {
     doc.text(`Reference: ${invoice.reference}`, 140, 55);
@@ -105,9 +112,9 @@ export const exportInvoiceToPDF = (
   if (lineItems && lineItems.length > 0) {
     const tableData = lineItems.map(item => [
       item.description,
-      item.quantity.toString(),
-      `$${item.rate.toFixed(2)}`,
-      `$${(item.rate * item.quantity).toFixed(2)}`
+      String(Number(item.quantity)),
+      `$${Number(item.rate).toFixed(2)}`,
+      `$${(Math.round(Number(item.rate) * Number(item.quantity) * 100) / 100).toFixed(2)}`
     ]);
     
     autoTable(doc, {
@@ -133,33 +140,29 @@ export const exportInvoiceToPDF = (
     const finalY = (doc as any).lastAutoTable.finalY + 10;
     
     // Subtotal
-    const subtotal = invoice.subtotal || lineItems.reduce((sum, item) => sum + (item.rate * item.quantity), 0);
+    const subtotal = Number(invoice.subtotal) || lineItems.reduce((sum, item) => sum + (Number(item.rate) * Number(item.quantity)), 0);
     doc.setFontSize(10);
     doc.setTextColor(40, 40, 40);
     doc.text('Subtotal:', 150, finalY);
     doc.text(`$${subtotal.toFixed(2)}`, 190, finalY, { align: 'right' });
     
     let summaryY = finalY + 6;
-    
-    // Tax
-    if (invoice.tax && invoice.tax > 0) {
-      doc.text('Tax:', 150, summaryY);
-      doc.text(`$${invoice.tax.toFixed(2)}`, 190, summaryY, { align: 'right' });
+    const row = (label: string, value: number, negative = false) => {
+      doc.text(label, 150, summaryY);
+      doc.text(`${negative ? '-' : ''}$${value.toFixed(2)}`, 190, summaryY, { align: 'right' });
       summaryY += 6;
-    }
-    
-    // Amount Paid
-    if (invoice.amount_paid && invoice.amount_paid > 0) {
-      doc.text('Amount Paid:', 150, summaryY);
-      doc.text(`-$${invoice.amount_paid.toFixed(2)}`, 190, summaryY, { align: 'right' });
-      summaryY += 6;
-    }
-    
-    // Total
+    };
+
+    if (Number(invoice.discount) > 0) row('Discount:', Number(invoice.discount), true);
+    if (Number(invoice.tax) > 0) row('Tax:', Number(invoice.tax));
+    row('Total:', Number(invoice.amount));
+    if (Number(invoice.amount_paid) > 0) row('Amount Paid:', Number(invoice.amount_paid), true);
+
+    // Balance still owed
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(12);
     doc.text('Amount Due:', 150, summaryY + 3);
-    doc.text(`$${invoice.amount.toFixed(2)}`, 190, summaryY + 3, { align: 'right' });
+    doc.text(`$${(Number(invoice.amount) - Number(invoice.amount_paid || 0)).toFixed(2)}`, 190, summaryY + 3, { align: 'right' });
     
     let notesY = summaryY + 15;
     

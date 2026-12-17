@@ -646,6 +646,11 @@ export type Database = {
       }
       client_subscriptions: {
         Row: {
+          service_package_id: string | null
+          billing_type: string
+          hourly_rate: number | null
+          description: string | null
+          recurring_invoice_id: string | null
           billing_cycle: string
           client_id: string | null
           created_at: string
@@ -659,6 +664,11 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          service_package_id?: string | null
+          billing_type?: string
+          hourly_rate?: number | null
+          description?: string | null
+          recurring_invoice_id?: string | null
           billing_cycle?: string
           client_id?: string | null
           created_at?: string
@@ -672,6 +682,11 @@ export type Database = {
           user_id: string
         }
         Update: {
+          service_package_id?: string | null
+          billing_type?: string
+          hourly_rate?: number | null
+          description?: string | null
+          recurring_invoice_id?: string | null
           billing_cycle?: string
           client_id?: string | null
           created_at?: string
@@ -826,6 +841,80 @@ export type Database = {
           reviewed_by?: string | null
           reviewed_at?: string | null
           exclude_reason?: string | null
+        }
+        Relationships: []
+      }
+      invoice_refunds: {
+        Row: {
+          id: string
+          invoice_id: string
+          payment_id: string | null
+          user_id: string
+          refund_date: string
+          amount: number
+          account_id: string
+          method: string | null
+          reference: string | null
+          notes: string | null
+          voided_at: string | null
+          void_reason: string | null
+          voided_by: string | null
+          created_by: string | null
+          created_at: string
+        }
+        Insert: { [key: string]: never }
+        Update: { [key: string]: never }
+        Relationships: []
+      }
+      recurring_invoice_runs: {
+        Row: {
+          id: string
+          recurring_invoice_id: string
+          user_id: string
+          period_start: string
+          invoice_id: string | null
+          created_at: string
+        }
+        Insert: { [key: string]: never }
+        Update: { [key: string]: never }
+        Relationships: []
+      }
+      service_packages: {
+        Row: {
+          id: string
+          user_id: string
+          name: string
+          description: string | null
+          billing_type: string
+          price: number
+          hourly_rate: number | null
+          billing_cycle: string
+          income_account_id: string | null
+          is_active: boolean
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          name: string
+          description?: string | null
+          billing_type?: string
+          price?: number
+          hourly_rate?: number | null
+          billing_cycle?: string
+          income_account_id?: string | null
+          is_active?: boolean
+        }
+        Update: {
+          name?: string
+          description?: string | null
+          billing_type?: string
+          price?: number
+          hourly_rate?: number | null
+          billing_cycle?: string
+          income_account_id?: string | null
+          is_active?: boolean
         }
         Relationships: []
       }
@@ -1646,6 +1735,9 @@ export type Database = {
       }
       invoice_line_items: {
         Row: {
+          income_account_id: string | null
+          service_package_id: string | null
+          position: number | null
           created_at: string | null
           description: string
           id: string
@@ -1654,6 +1746,9 @@ export type Database = {
           rate: number
         }
         Insert: {
+          income_account_id?: string | null
+          service_package_id?: string | null
+          position?: number | null
           created_at?: string | null
           description: string
           id?: string
@@ -1662,6 +1757,9 @@ export type Database = {
           rate?: number
         }
         Update: {
+          income_account_id?: string | null
+          service_package_id?: string | null
+          position?: number | null
           created_at?: string | null
           description?: string
           id?: string
@@ -1681,6 +1779,12 @@ export type Database = {
       }
       invoice_payments: {
         Row: {
+          reference: string | null
+          deposit_account_id: string | null
+          voided_at: string | null
+          void_reason: string | null
+          voided_by: string | null
+          created_by: string | null
           amount: number
           created_at: string
           id: string
@@ -1692,6 +1796,12 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          reference?: string | null
+          deposit_account_id?: string | null
+          voided_at?: string | null
+          void_reason?: string | null
+          voided_by?: string | null
+          created_by?: string | null
           amount: number
           created_at?: string
           id?: string
@@ -1703,6 +1813,12 @@ export type Database = {
           user_id: string
         }
         Update: {
+          reference?: string | null
+          deposit_account_id?: string | null
+          voided_at?: string | null
+          void_reason?: string | null
+          voided_by?: string | null
+          created_by?: string | null
           amount?: number
           created_at?: string
           id?: string
@@ -1776,6 +1892,13 @@ export type Database = {
       }
       invoices: {
         Row: {
+          client_id: string | null
+          discount: number
+          sent_at: string | null
+          voided_at: string | null
+          void_reason: string | null
+          created_by: string | null
+          recurring_invoice_id: string | null
           amount: number
           amount_paid: number | null
           client_email: string | null
@@ -1800,6 +1923,13 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          client_id?: string | null
+          discount?: number
+          sent_at?: string | null
+          voided_at?: string | null
+          void_reason?: string | null
+          created_by?: string | null
+          recurring_invoice_id?: string | null
           amount: number
           amount_paid?: number | null
           client_email?: string | null
@@ -1824,6 +1954,13 @@ export type Database = {
           user_id: string
         }
         Update: {
+          client_id?: string | null
+          discount?: number
+          sent_at?: string | null
+          voided_at?: string | null
+          void_reason?: string | null
+          created_by?: string | null
+          recurring_invoice_id?: string | null
           amount?: number
           amount_paid?: number | null
           client_email?: string | null
@@ -2800,6 +2937,8 @@ export type Database = {
       }
       recurring_invoice_line_items: {
         Row: {
+          income_account_id: string | null
+          position: number | null
           created_at: string | null
           description: string
           id: string
@@ -2808,6 +2947,8 @@ export type Database = {
           recurring_invoice_id: string
         }
         Insert: {
+          income_account_id?: string | null
+          position?: number | null
           created_at?: string | null
           description: string
           id?: string
@@ -2816,6 +2957,8 @@ export type Database = {
           recurring_invoice_id: string
         }
         Update: {
+          income_account_id?: string | null
+          position?: number | null
           created_at?: string | null
           description?: string
           id?: string
@@ -2835,6 +2978,15 @@ export type Database = {
       }
       recurring_invoices: {
         Row: {
+          client_id: string | null
+          interval_count: number
+          interval_unit: string | null
+          last_run_date: string | null
+          due_days: number
+          discount: number
+          tax_rate: number
+          tax_name: string | null
+          service_package_id: string | null
           amount: number
           auto_send: boolean | null
           client_email: string | null
@@ -2856,6 +3008,15 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          client_id?: string | null
+          interval_count?: number
+          interval_unit?: string | null
+          last_run_date?: string | null
+          due_days?: number
+          discount?: number
+          tax_rate?: number
+          tax_name?: string | null
+          service_package_id?: string | null
           amount: number
           auto_send?: boolean | null
           client_email?: string | null
@@ -2877,6 +3038,15 @@ export type Database = {
           user_id: string
         }
         Update: {
+          client_id?: string | null
+          interval_count?: number
+          interval_unit?: string | null
+          last_run_date?: string | null
+          due_days?: number
+          discount?: number
+          tax_rate?: number
+          tax_name?: string | null
+          service_package_id?: string | null
           amount?: number
           auto_send?: boolean | null
           client_email?: string | null
@@ -4120,6 +4290,49 @@ export type Database = {
       }
     }
     Functions: {
+      save_invoice: {
+        Args: { p_invoice_id: string | null; p_invoice: Json; p_lines: Json }
+        Returns: string
+      }
+      duplicate_invoice: { Args: { p_invoice_id: string }; Returns: string }
+      mark_invoice_sent: { Args: { p_invoice_id: string }; Returns: undefined }
+      void_invoice: { Args: { p_invoice_id: string; p_reason: string }; Returns: undefined }
+      void_invoice_payment: { Args: { p_payment_id: string; p_reason: string }; Returns: undefined }
+      record_invoice_refund: {
+        Args: {
+          p_invoice_id: string; p_refund_date: string; p_amount: number; p_account_id?: string | null
+          p_method?: string | null; p_reference?: string | null; p_notes?: string | null; p_payment_id?: string | null
+        }
+        Returns: string
+      }
+      void_invoice_refund: { Args: { p_refund_id: string; p_reason: string }; Returns: undefined }
+      invoice_history: {
+        Args: { p_invoice_id: string }
+        Returns: { at: string; action: string; user_name: string | null; details: Json }[]
+      }
+      generate_due_recurring_invoices: {
+        Args: { p_as_of?: string; p_recurring_id?: string | null }
+        Returns: {
+          recurring_invoice_id: string; period_start: string; invoice_id: string; invoice_number: string
+          auto_send: boolean; client_email: string | null
+        }[]
+      }
+      start_arrangement_billing: {
+        Args: { p_subscription_id: string; p_start?: string | null; p_auto_send?: boolean }
+        Returns: string
+      }
+      ar_aging: {
+        Args: { p_as_of?: string; p_firm?: string | null }
+        Returns: {
+          client_id: string | null; client_name: string; invoice_id: string; invoice_number: string
+          issue_date: string; due_date: string; amount: number; paid: number; balance: number
+          days_past_due: number; bucket: string
+        }[]
+      }
+      invoice_display_status: {
+        Args: { p_status: string; p_due_date: string; p_amount: number; p_amount_paid: number; p_as_of?: string }
+        Returns: string
+      }
       business_dashboard: {
         Args: {
           p_business_id: string
