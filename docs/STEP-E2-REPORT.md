@@ -1,6 +1,6 @@
 # Accounting modules: Step E2, billing screens
 
-Branch: `claude/exciting-cori-rm9nap` · 2026-12-17 · **Not installed yet.** The owner installs it in the Supabase SQL Editor with `supabase/install/2026-12-22_billing_screens.sql`.
+Branch: `claude/exciting-cori-rm9nap` · 2026-12-17 · **Database installed on production on 2026-12-17** by the owner via the SQL Editor (`supabase/install/2026-12-22_billing_screens.sql`). Result: 7 billing screen functions; the arrangement and recurring checks in place; 0 odd schedule statuses; 0 unbalanced entries. The screens reach majrbooks.com when this branch is merged to `main`.
 
 This finishes step E, invoicing and billing. Step E1 (installed and merged in [mrgarvin75books/Majrbooks-Developer#18](https://github.com/mrgarvin75books/Majrbooks-Developer/pull/18)) put invoices, payments, refunds and recurring billing on the ledger. E2 adds the screens the brief asks for on top of it:
 - the invoice dashboard tiles;
