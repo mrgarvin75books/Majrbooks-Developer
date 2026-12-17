@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { getFirmBooksId, NO_BOOKS } from "@/lib/scopeOwner";
 import { useAuth } from "@/contexts/AuthContext";
 import Layout from "@/components/Layout";
 import { Button } from "@/components/ui/button";
@@ -67,6 +68,8 @@ const Transactions = () => {
 
   const fetchData = async () => {
     try {
+      if (!user) return;
+      const firmBooks = (await getFirmBooksId(user.id)) ?? NO_BOOKS;
       const [transactionsRes, categoriesRes, accountsRes] = await Promise.all([
         supabase
           .from("transactions")
@@ -78,6 +81,7 @@ const Transactions = () => {
           .from("chart_of_accounts")
           .select("id, name, account_type")
           .eq("user_id", firmId)
+          .eq("business_id", firmBooks)
           .eq("is_active", true)
           .order("name"),
       ]);

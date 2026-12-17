@@ -1,6 +1,13 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { startOfMonth, endOfMonth, subMonths, addDays, format } from 'date-fns';
+import { getFirmBooksId, NO_BOOKS } from '@/lib/scopeOwner';
+
+// Only the firm's own books: client books are stored under the same firm.
+async function firmBooksForCurrentUser(): Promise<string> {
+  const { data: { user } } = await supabase.auth.getUser();
+  return (user && (await getFirmBooksId(user.id))) || NO_BOOKS;
+}
 
 export interface KPIData {
   totalRevenue: number;
@@ -114,6 +121,7 @@ export function useDashboardKPIs() {
         const { data: accounts, error: accountsError } = await supabase
           .from('chart_of_accounts')
           .select('*')
+          .eq('business_id', await firmBooksForCurrentUser())
           .eq('account_type', 'Asset')
           .in('detail_type', ['Cash', 'Bank', 'Checking', 'Savings']);
 
@@ -296,6 +304,7 @@ export function useCashflowData() {
         const { data: accounts, error: accountsError } = await supabase
           .from('chart_of_accounts')
           .select('*')
+          .eq('business_id', await firmBooksForCurrentUser())
           .eq('account_type', 'Asset')
           .in('detail_type', ['Cash', 'Bank', 'Checking', 'Savings']);
 

@@ -24,7 +24,7 @@ import {
 import { Calendar, Check, X, Link2, AlertCircle, Upload, Trash2, FileText, Loader2 } from "lucide-react";
 import { ImportTransactionsDialog } from "@/components/bank-transactions/ImportTransactionsDialog";
 import { supabase } from "@/integrations/supabase/client";
-import { getScopeOwnerId } from "@/lib/scopeOwner";
+import { getScopeOwnerId, getFirmBooksId, NO_BOOKS } from "@/lib/scopeOwner";
 import { format, parse } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -80,11 +80,13 @@ const BankReconciliation = () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error("Not authenticated");
       const firmId = await getScopeOwnerId(user.id);
+      const firmBooks = (await getFirmBooksId(user.id)) ?? NO_BOOKS;
 
       const { data, error } = await supabase
         .from("chart_of_accounts")
         .select("*")
         .eq("user_id", firmId)
+        .eq("business_id", firmBooks)
         .eq("is_active", true)
         .in("account_type", ["Asset", "Bank", "Cash"])
         .order("name");

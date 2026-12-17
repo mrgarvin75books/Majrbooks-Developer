@@ -22,7 +22,7 @@ import { ArrowLeft, Calendar as CalendarIcon, Download, ChevronDown, ExternalLin
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
-import { getScopeOwnerId } from "@/lib/scopeOwner";
+import { getScopeOwnerId, getFirmBooksId, NO_BOOKS } from "@/lib/scopeOwner";
 import { useToast } from "@/hooks/use-toast";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -72,6 +72,7 @@ const JournalEntryReport = () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
       const firmId = await getScopeOwnerId(user.id);
+      const firmBooks = (await getFirmBooksId(user.id)) ?? NO_BOOKS;
 
       // Fetch journal entries with lines and account details
       const { data: journalEntries, error } = await supabase
@@ -99,6 +100,7 @@ const JournalEntryReport = () => {
           )
         `)
         .eq("user_id", firmId)
+        .eq("business_id", firmBooks)
         .gte("entry_date", format(startDate, "yyyy-MM-dd"))
         .lte("entry_date", format(endDate, "yyyy-MM-dd"))
         // The ledger = posted + voided entries (a voided entry is cancelled by its posted reversal)

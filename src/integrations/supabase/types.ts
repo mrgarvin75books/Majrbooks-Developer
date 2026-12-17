@@ -386,6 +386,27 @@ export type Database = {
         }
         Relationships: []
       }
+      coa_report_groups: {
+        Row: { account_class: string; key: string; label: string; section: string; sort: number; statement: string }
+        Insert: { account_class: string; key: string; label: string; section: string; sort: number; statement: string }
+        Update: { account_class?: string; key?: string; label?: string; section?: string; sort?: number; statement?: string }
+        Relationships: []
+      }
+      coa_template_accounts: {
+        Row: {
+          account_class: string; account_number: string; account_type: string; cash_flow_activity: string
+          detail_type: string; name: string; report_group: string; system_key: string | null; tax_line: string | null; template: string
+        }
+        Insert: {
+          account_class: string; account_number: string; account_type: string; cash_flow_activity: string
+          detail_type: string; name: string; report_group: string; system_key?: string | null; tax_line?: string | null; template: string
+        }
+        Update: {
+          account_class?: string; account_number?: string; account_type?: string; cash_flow_activity?: string
+          detail_type?: string; name?: string; report_group?: string; system_key?: string | null; tax_line?: string | null; template?: string
+        }
+        Relationships: []
+      }
       chart_of_accounts: {
         Row: {
           account_class: string | null
@@ -396,6 +417,10 @@ export type Database = {
           normal_balance: string | null
           parent_id: string | null
           system_key: string | null
+          report_group: string | null
+          cash_flow_activity: string | null
+          is_bank_account: boolean
+          tax_line: string | null
           account_type: string
           action_type: string
           bank_balance: number | null
@@ -416,6 +441,10 @@ export type Database = {
           is_system?: boolean
           parent_id?: string | null
           system_key?: string | null
+          report_group?: string | null
+          cash_flow_activity?: string | null
+          is_bank_account?: boolean
+          tax_line?: string | null
           account_type: string
           action_type?: string
           bank_balance?: number | null
@@ -436,6 +465,10 @@ export type Database = {
           is_system?: boolean
           parent_id?: string | null
           system_key?: string | null
+          report_group?: string | null
+          cash_flow_activity?: string | null
+          is_bank_account?: boolean
+          tax_line?: string | null
           account_type?: string
           action_type?: string
           bank_balance?: number | null
@@ -460,6 +493,7 @@ export type Database = {
           created_at: string
           id: string
           institution_name: string
+          ledger_account_id: string | null
           last_synced: string | null
           status: string
           updated_at: string
@@ -474,6 +508,7 @@ export type Database = {
           created_at?: string
           id?: string
           institution_name: string
+          ledger_account_id?: string | null
           last_synced?: string | null
           status?: string
           updated_at?: string
@@ -488,6 +523,7 @@ export type Database = {
           created_at?: string
           id?: string
           institution_name?: string
+          ledger_account_id?: string | null
           last_synced?: string | null
           status?: string
           updated_at?: string
@@ -719,6 +755,19 @@ export type Database = {
           type: string
           updated_at: string
           user_id: string
+          bank_account_id: string | null
+          business_id: string | null
+          payee: string | null
+          status: string
+          account_id: string | null
+          suggested_account_id: string | null
+          suggestion_source: string | null
+          suggestion_confidence: number | null
+          split: Json | null
+          journal_entry_id: string | null
+          reviewed_by: string | null
+          reviewed_at: string | null
+          exclude_reason: string | null
         }
         Insert: {
           amount: number
@@ -735,6 +784,19 @@ export type Database = {
           type: string
           updated_at?: string
           user_id?: string
+          bank_account_id?: string | null
+          business_id?: string | null
+          payee?: string | null
+          status?: string
+          account_id?: string | null
+          suggested_account_id?: string | null
+          suggestion_source?: string | null
+          suggestion_confidence?: number | null
+          split?: Json | null
+          journal_entry_id?: string | null
+          reviewed_by?: string | null
+          reviewed_at?: string | null
+          exclude_reason?: string | null
         }
         Update: {
           amount?: number
@@ -751,6 +813,76 @@ export type Database = {
           type?: string
           updated_at?: string
           user_id?: string
+          bank_account_id?: string | null
+          business_id?: string | null
+          payee?: string | null
+          status?: string
+          account_id?: string | null
+          suggested_account_id?: string | null
+          suggestion_source?: string | null
+          suggestion_confidence?: number | null
+          split?: Json | null
+          journal_entry_id?: string | null
+          reviewed_by?: string | null
+          reviewed_at?: string | null
+          exclude_reason?: string | null
+        }
+        Relationships: []
+      }
+      bank_rules: {
+        Row: {
+          id: string
+          business_id: string
+          name: string
+          match_field: string
+          match_type: string
+          match_text: string
+          direction: string
+          amount_min: number | null
+          amount_max: number | null
+          account_id: string
+          set_payee: string | null
+          priority: number
+          is_active: boolean
+          created_by: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          business_id: string
+          name: string
+          match_field?: string
+          match_type?: string
+          match_text: string
+          direction?: string
+          amount_min?: number | null
+          amount_max?: number | null
+          account_id: string
+          set_payee?: string | null
+          priority?: number
+          is_active?: boolean
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          business_id?: string
+          name?: string
+          match_field?: string
+          match_type?: string
+          match_text?: string
+          direction?: string
+          amount_min?: number | null
+          amount_max?: number | null
+          account_id?: string
+          set_payee?: string | null
+          priority?: number
+          is_active?: boolean
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
         }
         Relationships: []
       }
@@ -3976,6 +4108,48 @@ export type Database = {
         }[]
       }
       my_permissions: { Args: { p_business_id: string }; Returns: string[] }
+      suggest_bank_lines: { Args: { p_business_id: string; p_line_ids?: string[] | null }; Returns: number }
+      approve_bank_lines: {
+        Args: { p_line_ids: string[]; p_account_id?: string | null; p_bank_account_id?: string | null }
+        Returns: Json
+      }
+      recategorize_bank_line: {
+        Args: { p_line_id: string; p_account_id: string | null; p_reason: string; p_split?: Json | null }
+        Returns: string
+      }
+      unapprove_bank_line: { Args: { p_line_id: string; p_reason: string }; Returns: undefined }
+      exclude_bank_lines: { Args: { p_line_ids: string[]; p_reason?: string | null }; Returns: number }
+      include_bank_lines: { Args: { p_line_ids: string[] }; Returns: number }
+      bank_line_match_candidates: {
+        Args: { p_line_id: string; p_days?: number }
+        Returns: {
+          journal_entry_id: string; entry_number: string; entry_date: string; memo: string | null
+          reference: string | null; source_type: string | null; amount: number; day_gap: number
+        }[]
+      }
+      match_bank_line: { Args: { p_line_id: string; p_journal_entry_id: string }; Returns: undefined }
+      bank_lines_summary: { Args: { p_business_id: string; p_from?: string | null; p_to?: string | null }; Returns: Json }
+      bank_line_history: {
+        Args: { p_line_id: string }
+        Returns: { created_at: string; action: string; user_name: string; details: Json }[]
+      }
+      add_bank_account: {
+        Args: {
+          p_business_id: string; p_name: string; p_kind: string; p_institution?: string | null; p_last4?: string | null
+          p_opening_balance?: number; p_opening_date?: string | null; p_client_bank_account_id?: string | null
+        }
+        Returns: string
+      }
+      add_template_accounts: { Args: { p_business_id: string }; Returns: number }
+      can_access_client_books: { Args: { p_client_id: string }; Returns: boolean }
+      ensure_client_books: { Args: { p_client_id: string }; Returns: string }
+      list_my_books: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          accounting_method: string | null; business_id: string | null; client_id: string | null; client_number: string | null
+          client_status: string | null; kind: string; lock_date: string | null; name: string; role: string
+        }[]
+      }
       account_balances: {
         Args: { p_business_id: string; p_to: string; p_from?: string }
         Returns: {

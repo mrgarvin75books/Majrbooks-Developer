@@ -1,5 +1,7 @@
 import { useEffect, useState, useRef } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { useBooks } from "@/contexts/BooksContext";
+import { ledgerErrorMessage } from "@/hooks/useCurrentBusiness";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import Layout from "@/components/Layout";
@@ -7,7 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { ArrowLeft, Mail, Phone, Building, MapPin, User, FileText, Calendar, Download, FileSpreadsheet, DollarSign, Plus, Upload, Trash2, File, FileImage, Loader2, FolderOpen, Folder, FolderPlus, ChevronRight, Pencil, Eye, ExternalLink, FolderInput, ArrowUp, Users, Briefcase, Hash } from "lucide-react";
+import { ArrowLeft, Mail, Phone, Building, MapPin, User, FileText, Calendar, Download, FileSpreadsheet, DollarSign, Plus, Upload, Trash2, File, FileImage, Loader2, FolderOpen, Folder, FolderPlus, ChevronRight, Pencil, Eye, ExternalLink, FolderInput, ArrowUp, Users, Briefcase, Hash, BookOpen } from "lucide-react";
 import { format } from "date-fns";
 import { CreateInvoiceDialog } from "@/components/CreateInvoiceDialog";
 import { EditInvoiceDialog } from "@/components/EditInvoiceDialog";
@@ -75,6 +77,16 @@ const ClientDetails = () => {
   const { user, firmId } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
+  const { list: booksList, selectClient } = useBooks();
+  const canOpenBooks = booksList.some((b) => b.client_id === id);
+  const openBooks = async () => {
+    try {
+      await selectClient(id!);
+      navigate("/chart-of-accounts");
+    } catch (err) {
+      toast({ title: "Couldn't open the books", description: ledgerErrorMessage(err), variant: "destructive" });
+    }
+  };
   const [client, setClient] = useState<Client | null>(null);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [loading, setLoading] = useState(true);
@@ -440,6 +452,12 @@ const ClientDetails = () => {
               <Pencil className="h-4 w-4 mr-2" />
               Edit Client
             </Button>
+            {canOpenBooks && (
+              <Button variant="outline" onClick={openBooks}>
+                <BookOpen className="h-4 w-4 mr-2" />
+                Open books
+              </Button>
+            )}
             <Button variant="outline" onClick={() => navigate(`/payroll/${client.id}`)}>
               <DollarSign className="h-4 w-4 mr-2" />
               Payroll
