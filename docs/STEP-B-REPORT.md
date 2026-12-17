@@ -1,6 +1,6 @@
 # Accounting modules: Step B, transaction management
 
-Branch: `claude/exciting-cori-rm9nap` · 2026-12-18 · Committed, **not installed on production yet**. Install steps are at the end.
+Branch: `claude/exciting-cori-rm9nap` · 2026-12-18 · **Database installed on production on 2026-12-18** by the owner via the SQL Editor (`supabase/install/2026-12-18_bank_line_posting.sql`). Result: 8,686 bank lines, all for review; 0 in client books (they join when a client's books are first opened); 0 posted; 32 category-map rows; 54 template accounts. The screens reach majrbooks.com when this branch is merged to `main`.
 
 This is step B of the plan in `ACCOUNTING-MODULES-AUDIT-AND-PLAN.md`. It builds on step A, which is installed on production.
 
@@ -73,6 +73,7 @@ A client's imported bank lines become the review queue of that client's books. *
   - It fills in payees and runs suggestions after the import.
   - Duplicate detection now covers the bank account. The same statement imported into two accounts isn't treated as a duplicate, and lines imported before this step aren't imported again.
 - **Client page:** a "Review and post to books" button.
+- **First visit:** opening the Transactions page for a client's books fills in suggestions once per session, so lines imported before the books existed get pre-filled categories without a click. Nothing is posted.
 
 ### Not in this step
 - **Firm's own books:** their bank lines stay on the existing Bank Transactions page (decision D2). The new review queue is per client.

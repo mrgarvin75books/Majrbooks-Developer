@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -48,6 +48,9 @@ interface Filters {
   category: string | null;
 }
 const noFilters: Filters = { search: "", bank: ANY, direction: ANY, from: "", to: "", category: null };
+
+/** Books whose suggestions were already filled in this session (once each is enough). */
+const suggestedThisSession = new Set<string>();
 
 /** Text safe to put inside a PostgREST or() filter. */
 const searchTerm = (s: string) => s.replace(/[,()%*\\:"']/g, " ").trim().slice(0, 100);
@@ -101,6 +104,19 @@ const BookTransactions = () => {
       };
     },
   });
+
+  // Lines imported before the client's books existed join them when the books
+  // are first opened; fill their suggestions once (D1). Never posts anything.
+  useEffect(() => {
+    if (!businessId || suggestedThisSession.has(businessId)) return;
+    suggestedThisSession.add(businessId);
+    supabase.rpc("suggest_bank_lines", { p_business_id: businessId, p_line_ids: null }).then(({ data, error }) => {
+      if (!error && data) {
+        queryClient.invalidateQueries({ queryKey: ["bank-lines", businessId] });
+        queryClient.invalidateQueries({ queryKey: ["bank-lines-summary", businessId] });
+      }
+    });
+  }, [businessId, queryClient]);
 
   const linesQ = useQuery({
     queryKey: ["bank-lines", businessId, tab, filters, limit],
