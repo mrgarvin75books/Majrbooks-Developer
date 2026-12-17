@@ -195,6 +195,53 @@ export const practiceNav: NavSection[] = [
           { label: "Journal entries", path: "/journal-entries" },
         ],
       },
+      {
+        id: "firm-bookkeeping", label: "Firm bookkeeping", path: "/bookkeeping", icon: Landmark,
+        children: [
+          { label: "Firm dashboard", path: "/bookkeeping" },
+          { label: "Bank transactions", path: "/bank-transactions" },
+          { label: "Reconciliation", path: "/bank-reconciliation" },
+        ],
+      },
+      { id: "practice-expenses", label: "Expenses and bills", path: "/expenses", icon: CreditCard, module: "expenses" },
+    ],
+  },
+  {
+    id: "sales-billing",
+    title: "Sales & Billing",
+    items: [
+      {
+        id: "practice-invoices", label: "Invoices", path: "/invoices", icon: Receipt, module: "invoices",
+        children: [
+          { label: "All invoices", path: "/invoices" },
+          { label: "New invoice", path: "/invoice/new" },
+          { label: "Invoice templates", path: "/invoice-templates" },
+          { label: "Recurring invoices", path: "/recurring-invoices" },
+          { label: "Billing arrangements", path: "/billing-arrangements" },
+          { label: "AR aging", path: "/ar-aging" },
+          { label: "Client statements", path: "/statements" },
+        ],
+      },
+    ],
+  },
+  {
+    id: "practice-reports",
+    title: "Reports",
+    items: [
+      {
+        id: "practice-financial-reports", label: "Financial reports", path: "/reports", icon: BarChart3, module: "reports",
+        children: [
+          { label: "All reports", path: "/reports" },
+          { label: "Profit and loss", path: "/profit-and-loss" },
+          { label: "Balance sheet", path: "/balance-sheet" },
+          { label: "Cash flow", path: "/cash-flow" },
+          { label: "Trial balance", path: "/trial-balance" },
+          { label: "General ledger", path: "/general-ledger" },
+          { label: "Journal report", path: "/journal-entry-report" },
+          { label: "Income by client", path: "/revenue-by-client" },
+          { label: "Sales tax", path: "/sales-tax-summary" },
+        ],
+      },
     ],
   },
   {

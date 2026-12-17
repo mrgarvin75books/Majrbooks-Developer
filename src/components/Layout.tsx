@@ -58,6 +58,7 @@ import {
   BookOpen,
   Layers,
   Inbox,
+  Landmark,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import majrLogo from "@/assets/logo-majr-books.jpg";
@@ -74,6 +75,7 @@ import { QuickAddVendorDialog } from "@/components/dialogs/QuickAddVendorDialog"
 import { GlobalSearch } from "@/components/layout/GlobalSearch";
 import { businessNav, filterNav, practiceNav } from "@/components/layout/navigation";
 import { useCurrentBusiness } from "@/hooks/useCurrentBusiness";
+import { usePermissions } from "@/hooks/usePermissions";
 import {
   DndContext,
   closestCenter,
@@ -239,6 +241,7 @@ const SortableItem = ({
 
 const Layout = ({ children }: LayoutProps) => {
   const { signOut, user, subscriptionTier, subscribed, isTrial, trialDaysRemaining, isAdmin, isClient, isStaff, isOwner, loading, firm } = useAuth();
+  const { hasModuleAccess } = usePermissions();
   const location = useLocation();
   const navigate = useNavigate();
   const { canKeepBooks } = useCurrentBusiness();
@@ -517,20 +520,43 @@ const Layout = ({ children }: LayoutProps) => {
       ],
     },
     {
-      id: "finance-section",
-      title: "Finance",
+      // Brief: ACCOUNTING. Client books pages carry the books (client) picker.
+      id: "accounting-section",
+      title: "Accounting",
       items: [
         {
+          id: "client-books-nav",
+          path: "/books/transactions",
+          label: "Client books",
+          icon: BookOpen,
+          subItems: [
+            { path: "/books/transactions", label: "Transactions" },
+            { path: "/books/reconcile", label: "Reconcile accounts" },
+            { path: "/chart-of-accounts", label: "Chart of Accounts" },
+            { path: "/bank-accounts", label: "Bank accounts" },
+            { path: "/journal-entries", label: "Journal Entries" },
+          ],
+        },
+        {
+          // The firm's own bookkeeping screens, unchanged (decision D2).
           id: "bookkeeping-nav",
           path: "/bookkeeping",
-          label: "Bookkeeping",
-          icon: BookOpen,
+          label: "Firm bookkeeping",
+          icon: Landmark,
           subItems: [
             { path: "/bookkeeping", label: "Firm dashboard" },
             { path: "/bank-transactions", label: "Bank Transactions" },
             { path: "/bank-reconciliation", label: "Reconciliation" },
-            { path: "/journal-entries", label: "Journal Entries" },
-            { path: "/chart-of-accounts", label: "Chart of Accounts" },
+          ],
+        },
+        {
+          id: "expenses-nav",
+          path: "/expenses",
+          label: "Expenses",
+          icon: CreditCard,
+          module: "expenses",
+          subItems: [
+            { path: "/expenses", label: "Expenses and bills" },
           ],
         },
         {
@@ -545,41 +571,82 @@ const Layout = ({ children }: LayoutProps) => {
             { path: "/1099-history", label: "1099 History" },
           ],
         },
+      ],
+    },
+    {
+      // Brief: SALES & BILLING (billing your clients, not the platform subscription).
+      id: "sales-section",
+      title: "Sales & Billing",
+      items: [
+        {
+          id: "invoicing-nav",
+          path: "/invoices",
+          label: "Invoices",
+          icon: FileText,
+          module: "invoices",
+          subItems: [
+            { path: "/invoices", label: "All invoices" },
+            { path: "/invoice/new", label: "New invoice" },
+            { path: "/invoices?status=outstanding", label: "Outstanding" },
+            { path: "/invoices?status=paid", label: "Paid" },
+            { path: "/invoice-templates", label: "Invoice templates" },
+          ],
+        },
         {
           id: "billing-nav",
-          path: "/invoices",
+          path: "/recurring-invoices",
           label: "Billing",
           icon: Receipt,
           module: "invoices",
           subItems: [
-            { path: "/billing/client-subscriptions", label: "Client subscriptions" },
-            { path: "/billing/product-recommendations", label: "Product recommendations" },
-            { path: "/billing/discover-more", label: "Discover more" },
-            { path: "/billing/firm-subscriptions", label: "Firm subscriptions" },
-            { path: "/billing/billing-details", label: "Billing details" },
-            { path: "/billing/revenue-share", label: "Revenue share" },
+            { path: "/recurring-invoices", label: "Recurring invoices" },
+            { path: "/billing-arrangements", label: "Billing arrangements" },
           ],
         },
         {
-          id: "invoicing-nav",
-          path: "/invoices",
-          label: "Invoicing",
-          icon: FileText,
+          id: "receivables-nav",
+          path: "/ar-aging",
+          label: "Receivables",
+          icon: DollarSign,
           module: "invoices",
           subItems: [
-            { path: "/invoice/new", label: "New invoice" },
-            { path: "/invoices?status=outstanding", label: "Outstanding" },
-            { path: "/invoices?status=paid", label: "Paid" },
+            { path: "/ar-aging", label: "AR aging" },
+            { path: "/statements", label: "Client statements" },
+          ],
+        },
+      ],
+    },
+    {
+      // Brief: REPORTS. Every report page has the client and period filters.
+      id: "reports-section",
+      title: "Reports",
+      items: [
+        {
+          id: "reports-nav",
+          path: "/reports",
+          label: "Financial reports",
+          icon: BarChart3,
+          module: "reports",
+          subItems: [
+            { path: "/reports", label: "All reports" },
+            { path: "/profit-and-loss", label: "Profit and loss" },
+            { path: "/balance-sheet", label: "Balance sheet" },
+            { path: "/cash-flow", label: "Cash flow" },
+            { path: "/trial-balance", label: "Trial balance" },
+            { path: "/general-ledger", label: "General ledger" },
+            { path: "/journal-entry-report", label: "Journal report" },
           ],
         },
         {
-          id: "expenses-nav",
-          path: "/expenses",
-          label: "Expenses",
-          icon: CreditCard,
-          module: "expenses",
+          id: "sales-reports-nav",
+          path: "/revenue-by-client",
+          label: "Sales reports",
+          icon: TrendingUp,
+          module: "reports",
           subItems: [
-            { path: "/expenses", label: "Expenses and bills" },
+            { path: "/revenue-by-client", label: "Income by client" },
+            { path: "/sales-tax-summary", label: "Sales tax" },
+            { path: "/ar-aging", label: "AR aging" },
           ],
         },
       ],
@@ -591,18 +658,6 @@ const Layout = ({ children }: LayoutProps) => {
         { id: "tax-returns-nav", path: "/tax-returns", label: "Tax Returns", icon: FileSpreadsheet, module: "tax-returns" },
         { id: "schedule-c-nav", path: "/schedule-c", label: "Schedule C & P&L", icon: FileSpreadsheet, module: "tax-returns" },
         { id: "tax-majr-ai-nav", path: "https://taxmajr.ai/", label: "Tax Majr AI", icon: Sparkles, isExternal: true },
-        {
-          id: "reports-nav",
-          path: "/reports",
-          label: "Reports",
-          icon: BarChart3,
-          module: "reports",
-          subItems: [
-            { path: "/profit-and-loss", label: "P&L" },
-            { path: "/balance-sheet", label: "Balance Sheet" },
-            { path: "/cash-flow", label: "Cash Flow" },
-          ],
-        },
         { id: "deadlines-nav", path: "/deadlines", label: "Deadlines", icon: Calendar },
       ],
     },
@@ -620,6 +675,21 @@ const Layout = ({ children }: LayoutProps) => {
       items: [
         { id: "team-nav", path: "/team", label: "Team", icon: UserCheck, module: "team" },
         { id: "user-permissions-nav", path: "/user-permissions", label: "User Permissions", icon: ShieldCheck },
+        {
+          // MAJR Books platform subscription pages (moved here from Finance → Billing).
+          id: "subscription-nav",
+          path: "/billing/firm-subscriptions",
+          label: "Subscription",
+          icon: Building2,
+          subItems: [
+            { path: "/billing/firm-subscriptions", label: "Firm subscriptions" },
+            { path: "/billing/billing-details", label: "Billing details" },
+            { path: "/billing/client-subscriptions", label: "Client subscriptions" },
+            { path: "/billing/product-recommendations", label: "Product recommendations" },
+            { path: "/billing/discover-more", label: "Discover more" },
+            { path: "/billing/revenue-share", label: "Revenue share" },
+          ],
+        },
         { id: "training-nav", path: "/training", label: "Training", icon: GraduationCap },
         { id: "settings-nav", path: "/settings", label: "Settings", icon: Settings, module: "settings" },
       ],
@@ -640,6 +710,8 @@ const Layout = ({ children }: LayoutProps) => {
     const base = path.split("?")[0];
     if (adminOnlyPaths.includes(base)) return isAdmin;
     if (ownerOnlyPaths.includes(base)) return isAdmin || isOwner;
+    // Staff with view-only invoice access would land on a read-only editor.
+    if (base === "/invoice/new") return !isStaff || hasModuleAccess("invoices", "edit");
     return true;
   };
 
@@ -656,7 +728,8 @@ const Layout = ({ children }: LayoutProps) => {
           if (item.subItems && item.subItems.length === 0) return false;
           if (!item.subItems && !canSeePath(item.path)) return false;
           // Team members work under their owner's plan, so plan-tier gating doesn't apply to them
-          return isAdmin || isStaff || canAccessPath(item.path);
+          if (isAdmin || isStaff) return true;
+          return item.module ? hasAccessToModule(subscriptionTier, item.module) : canAccessPath(item.path);
         }),
     }))
     .filter(section => section.items.length > 0);
@@ -729,9 +802,11 @@ const Layout = ({ children }: LayoutProps) => {
                 <DropdownMenuItem onSelect={() => setQuickAdd("retainer")} className="flex items-center gap-2 cursor-pointer">
                   <RotateCcw className="h-4 w-4" /><span>Retainer</span>
                 </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => navigate("/invoice/new")} className="flex items-center gap-2 cursor-pointer">
-                  <Receipt className="h-4 w-4" /><span>Invoice</span>
-                </DropdownMenuItem>
+                {canSeePath("/invoice/new") && (
+                  <DropdownMenuItem onSelect={() => navigate("/invoice/new")} className="flex items-center gap-2 cursor-pointer">
+                    <Receipt className="h-4 w-4" /><span>Invoice</span>
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem onSelect={() => navigate("/invoice-templates")} className="flex items-center gap-2 cursor-pointer">
                   <RefreshCw className="h-4 w-4" /><span>Recurring Template</span>
                 </DropdownMenuItem>
@@ -1004,6 +1079,9 @@ const Layout = ({ children }: LayoutProps) => {
                           if (item.module && !hasAccessToModule(subscriptionTier, item.module)) return false;
                           return isEditMode || item.visible !== false;
                         })
+                        .map((item) => item.subItems
+                          ? { ...item, subItems: item.subItems.filter(sub => canSeePath(sub.path)) }
+                          : item)
                         .map((item) => {
                           const isActive = location.pathname === item.path;
                           return (
