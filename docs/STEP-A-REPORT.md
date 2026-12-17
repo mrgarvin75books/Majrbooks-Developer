@@ -63,7 +63,7 @@ This is step A of the plan in `ACCOUNTING-MODULES-AUDIT-AND-PLAN.md`, built with
 
 | Check | Result |
 |---|---|
-| `npm run test:db-sim`: the real migrations on in-memory Postgres (PGlite) | client-books **64/64**, firm-workspace 54/54, partner-enroll 26/26 |
+| `npm run test:db-sim`: the real migrations on in-memory Postgres (PGlite) | client-books **71/71** (migrations by date) and **76/76** (production order, below), firm-workspace 54/54, partner-enroll 26/26 |
 | `npx vitest run` | 189 passed |
 | `npm run build` | passes |
 | Typecheck (`tsc -p tsconfig.app.json`) | 5 errors, all of them there before this step; none from this step |
@@ -86,10 +86,47 @@ This is step A of the plan in `ACCOUNTING-MODULES-AUDIT-AND-PLAN.md`, built with
 **Mutation testing:** I broke the employee assignment rule and the accountant role on purpose. The tests caught both.
 
 ## To deploy
-1. Apply `supabase/migrations/20261217100000_client_books.sql` to a **staging** project first, then check:
-   - an employee sees only their assigned clients;
-   - opening a client's books creates the standard chart.
-2. Then apply it to production. The migration is additive and can be run again safely, and existing balances are not touched.
+
+**Production is missing the phase 2 ledger migrations.** The first attempt to install step A failed with `column "business_id" does not exist`, and nothing was saved. A read-only check on 2026-12-17 showed the firm workspace and client statements are live, but the books (`businesses`) and the posting engine are not.
+
+Step A now checks for these first. If any is missing, it stops before changing anything and names the files to install.
+
+**Install order** (staging first, then production; each file in its own SQL Editor run):
+
+| # | File | What it does to existing data |
+|---|---|---|
+| 0 | Backup (SQL below) | Copies the ledger tables into `private_backup` |
+| 1 | `20261105100000_phase2_businesses.sql` | Creates books for every account owner and tags existing accounts and journal entries with them. Journal tables become write-only through the posting functions. |
+| 2 | `20261105110000_phase2_ledger_engine.sql` | Classifies existing accounts and adds the 9 system accounts, adopting same-named accounts. Existing journal entries are kept unchanged and flagged legacy. New invoices and payments post through the engine. |
+| 3 | `20261106100000_phase1_dashboard_permissions.sql` | Functions only |
+| 4 | `20261217090000_firm_books_after_ledger.sql` | **New.** Firm workspace ran before step 1 on production, so its "staff work in the firm's books" part was skipped. Step 1 would bring back an older rule that opens a staff member's *own* books if they ever had any. This puts the firm rule back. |
+| 5 | `20261217100000_client_books.sql` | Step A |
+
+```sql
+-- 0. Backup (the project is on the Free plan: no automatic backups)
+CREATE SCHEMA IF NOT EXISTS private_backup;
+CREATE TABLE private_backup.chart_of_accounts_20261217   AS TABLE public.chart_of_accounts;
+CREATE TABLE private_backup.journal_entries_20261217     AS TABLE public.journal_entries;
+CREATE TABLE private_backup.journal_entry_lines_20261217 AS TABLE public.journal_entry_lines;
+CREATE TABLE private_backup.invoices_20261217            AS TABLE public.invoices;
+CREATE TABLE private_backup.invoice_payments_20261217    AS TABLE public.invoice_payments;
+```
+
+**How this order is tested:** `client-books-production-order.test.mjs` installs the migrations in this exact order, on top of data that exists before them: staff, clients, bank lines, accounts, a hand-made posted journal entry and a staff member with books of their own. It checks:
+- step A refuses to install early and leaves nothing behind;
+- the old entry is kept unchanged as legacy in the firm's books;
+- every account gets books;
+- every staff role, including a staff member with books of their own, works in the firm's books;
+- a new invoice posts to the firm's books;
+- the firm's integrity checks pass;
+- then all the step A checks.
+
+When I removed step 4, the test failed.
+
+**After installing, check on staging:**
+- an employee sees only their assigned clients;
+- opening a client's books creates the standard chart;
+- Journal Entries opens the firm's books for staff.
 
 ## Next
 Step B: transaction management. The client's bank lines will move into the client's books:

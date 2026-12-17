@@ -51,16 +51,11 @@ INSERT INTO public.profiles (id, full_name, email, business_name) VALUES
  ('${X}', 'Owner B', 'owner@firm-b.test', 'Firm B Bookkeeping');
 INSERT INTO public.app_user_roles (user_id, role) VALUES ('${O}', 'user'), ('${X}', 'user');
 `);
-for (const f of [
-  "20261105100000_phase2_businesses.sql",
-  "20261105110000_phase2_ledger_engine.sql",
-  "20261106100000_phase1_dashboard_permissions.sql",
-  "20261107100000_client_statement_transactions.sql",
-  "20261110100000_fix_client_statement_owner_trigger.sql",
-  "20261212100000_firm_workspace.sql",
-]) await db.exec(mig(f));
-
-await db.exec(`
+// The data a live database already holds before these migrations: staff,
+// clients, imported bank lines, an account, a hand-made journal entry and an
+// invoice from before the posting engine.
+async function seedProductionData() {
+  await db.exec(`
 INSERT INTO public.team_members (owner_id, user_id, email, first_name, last_name, role, invite_accepted_at) VALUES
  ('${O}', '${A1}', 'admin@firm-a.test', 'Ada', 'Admin', 'admin', now()),
  ('${O}', '${AC}', 'acct@firm-a.test', 'Cal', 'Accountant', 'accountant', now()),
@@ -77,6 +72,59 @@ INSERT INTO public.client_statement_transactions (client_id, user_id, txn_date, 
 INSERT INTO public.chart_of_accounts (user_id, name, account_type, detail_type)
 VALUES ('${O}', 'Firm Operating Checking', 'Bank', 'Checking');
 `);
+  if (!PRODUCTION) return; // a hand-made posted entry can only exist from before the engine
+  await db.exec(`
+  INSERT INTO public.chart_of_accounts (user_id, name, account_type, detail_type) VALUES ('${O}', 'Old Consulting Income', 'Income', 'Service');
+  -- A staff member who used the app on their own before joining the firm.
+  INSERT INTO public.chart_of_accounts (user_id, name, account_type, detail_type) VALUES ('${E2}', 'My Old Checking', 'Bank', 'Checking');
+  INSERT INTO public.journal_entries (id, user_id, entry_number, entry_date, description, status)
+  VALUES ('${U("e1")}', '${O}', 'JE-0001', '2026-01-05', 'Old manual entry', 'posted');
+  INSERT INTO public.journal_entry_lines (journal_entry_id, account_id, debit, credit)
+  SELECT '${U("e1")}', id, CASE WHEN name = 'Firm Operating Checking' THEN 75 ELSE 0 END,
+         CASE WHEN name = 'Firm Operating Checking' THEN 0 ELSE 75 END
+  FROM public.chart_of_accounts WHERE name IN ('Firm Operating Checking', 'Old Consulting Income');
+  `);
+}
+
+// DB_SIM_ORDER=production installs the migrations in the order production
+// actually received them: client statements and firm workspace first, the
+// phase 2 ledger migrations afterwards (they were never applied there).
+const dateOrder = [
+  "20261105100000_phase2_businesses.sql",
+  "20261105110000_phase2_ledger_engine.sql",
+  "20261106100000_phase1_dashboard_permissions.sql",
+  "20261107100000_client_statement_transactions.sql",
+  "20261110100000_fix_client_statement_owner_trigger.sql",
+  "20261212100000_firm_workspace.sql",
+  "20261217090000_firm_books_after_ledger.sql",
+];
+const productionOrder = [
+  "20261107100000_client_statement_transactions.sql",
+  "20261110100000_fix_client_statement_owner_trigger.sql",
+  "20261212100000_firm_workspace.sql",
+  "PRODUCTION_DATA",
+  "20261105100000_phase2_businesses.sql",
+  "20261105110000_phase2_ledger_engine.sql",
+  "20261106100000_phase1_dashboard_permissions.sql",
+  "20261217090000_firm_books_after_ledger.sql",
+];
+const PRODUCTION = process.env.DB_SIM_ORDER === "production";
+console.log(`# migration order: ${PRODUCTION ? "production" : "by date"}`);
+if (PRODUCTION) {
+  // Step A must refuse to install, changing nothing, before the ledger exists.
+  for (const f of productionOrder.slice(0, 3)) await db.exec(mig(f));
+  const err = await fails(() => db.exec(mig("20261217100000_client_books.sql")));
+  ok(err?.includes("install these migrations first") && err.includes("phase2_businesses"),
+     "client_books refuses to install without the ledger migrations", err ?? "");
+  const leftover = await one(`SELECT to_regclass('public.coa_report_groups') AS t`);
+  ok(leftover.t === null, "the refused install left nothing behind");
+}
+for (const f of PRODUCTION ? productionOrder.slice(3) : dateOrder) {
+  if (f === "PRODUCTION_DATA") { await seedProductionData(); continue; }
+  await db.exec(mig(f));
+}
+
+if (!PRODUCTION) await seedProductionData();
 
 const stepA = mig("20261217100000_client_books.sql");
 await db.exec(stepA);
@@ -85,6 +133,32 @@ ok(true, "migration runs twice without error");
 
 const firmBooksA = (await one(`SELECT id FROM public.businesses WHERE owner_user_id = '${O}' AND is_default`)).id;
 const firmBooksB = (await one(`SELECT id FROM public.businesses WHERE owner_user_id = '${X}' AND is_default`)).id;
+
+// ---------------------------------------------------------------------------
+// Existing data after the ledger migrations (matters most in production order)
+// ---------------------------------------------------------------------------
+if (PRODUCTION) {
+const oldEntry = await one(`SELECT business_id, is_legacy, status FROM public.journal_entries WHERE id = '${U("e1")}'`);
+ok(oldEntry?.business_id === firmBooksA && oldEntry.is_legacy && oldEntry.status === "posted",
+  "an existing journal entry is kept, flagged legacy, in the firm's books", JSON.stringify(oldEntry));
+const oldLines = await one(`SELECT count(*)::int AS n, sum(debit)::numeric AS d, sum(credit)::numeric AS c
+  FROM public.journal_entry_lines WHERE journal_entry_id = '${U("e1")}'`);
+ok(oldLines.n === 2 && Number(oldLines.d) === 75 && Number(oldLines.c) === 75, "its lines are unchanged", JSON.stringify(oldLines));
+const noOrphanAccounts = await one(`SELECT count(*)::int AS n FROM public.chart_of_accounts WHERE business_id IS NULL`);
+ok(noOrphanAccounts.n === 0, "every existing account was given books");
+}
+for (const [who, uid] of [["admin", A1], ["accountant", AC], ["employee", E1], ["employee with old books of their own", E2]]) {
+  const cur = await one(`SELECT public.default_business_id('${uid}') AS b`);
+  ok(cur.b === firmBooksA, `${who} works in the firm's books, not an empty set of their own`, JSON.stringify(cur));
+}
+const strayBooks = await one(`SELECT count(*)::int AS n FROM public.businesses WHERE owner_user_id IN ('${A1}', '${AC}', '${E1}')`);
+ok(strayBooks.n === 0, "no empty books were created for staff members");
+await db.exec(`INSERT INTO public.invoices (id, user_id, invoice_number, client_name, amount, subtotal, status, issue_date, due_date)
+  VALUES ('${U("f1")}', '${O}', 'INV-9001', 'Walk-in', 120, 120, 'pending', '2026-02-01', '2026-03-01')`);
+const invEntry = await one(`SELECT business_id, status FROM public.journal_entries WHERE source_id = '${U("f1")}'`);
+ok(invEntry?.business_id === firmBooksA && invEntry.status === "posted", "a new invoice posts to the firm's books", JSON.stringify(invEntry));
+const firmInteg = await as(O, () => q(`SELECT * FROM public.ledger_integrity('${firmBooksA}')`));
+ok(firmInteg.length > 0 && firmInteg.every((r) => r.ok), "the firm's ledger integrity checks pass", JSON.stringify(firmInteg));
 
 // ---------------------------------------------------------------------------
 // Backfill of existing accounts
@@ -242,7 +316,9 @@ const integrity = await as(AC, () => q(`SELECT * FROM public.ledger_integrity('$
 ok(integrity.every((r) => r.ok), "client ledger integrity checks all pass (trial balance nets to zero)", JSON.stringify(integrity));
 
 // Isolation between sets of books
-const firmEntries = await q(`SELECT count(*) AS n FROM public.journal_entries WHERE business_id = '${firmBooksA}'`);
+// The firm's books hold only their own invoice (and, in production order, the old entry).
+const firmEntries = await q(`SELECT count(*) AS n FROM public.journal_entries WHERE business_id = '${firmBooksA}'
+  AND source_id IS DISTINCT FROM '${U("f1")}' AND id <> '${U("e1")}'`);
 const c2Entries = await q(`SELECT count(*) AS n FROM public.journal_entries WHERE business_id = '${books2}'`);
 ok(Number(firmEntries[0].n) === 0 && Number(c2Entries[0].n) === 0, "client postings never land in the firm's books or another client's");
 const firmCoa = await q(`SELECT count(*) AS n FROM public.chart_of_accounts WHERE business_id = '${firmBooksA}' AND name IN ('Chase Checking', 'Service Revenue')`);

@@ -19,7 +19,43 @@
 --
 -- Additive and idempotent: no existing balance, entry or transaction is
 -- changed. Existing accounts only receive the new descriptive columns.
+--
+-- Needs, in this order: 20261105100000_phase2_businesses.sql,
+-- 20261105110000_phase2_ledger_engine.sql,
+-- 20261106100000_phase1_dashboard_permissions.sql,
+-- 20261212100000_firm_workspace.sql and
+-- 20261217090000_firm_books_after_ledger.sql.
 -- =============================================================================
+
+-- Stop with a clear message, before changing anything, if those are missing.
+DO $$
+DECLARE
+  v_missing TEXT[] := ARRAY[]::TEXT[];
+BEGIN
+  IF to_regclass('public.businesses') IS NULL
+     OR NOT EXISTS (SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'chart_of_accounts' AND column_name = 'business_id') THEN
+    v_missing := v_missing || '20261105100000_phase2_businesses.sql'::TEXT;
+  END IF;
+  IF to_regclass('public.business_sequences') IS NULL
+     OR to_regprocedure('public._post_entry(uuid,date,text,text,jsonb,text,uuid,text,boolean,uuid)') IS NULL THEN
+    v_missing := v_missing || '20261105110000_phase2_ledger_engine.sql'::TEXT;
+  END IF;
+  IF to_regprocedure('public.business_dashboard(uuid,date,date,date,date)') IS NULL THEN
+    v_missing := v_missing || '20261106100000_phase1_dashboard_permissions.sql'::TEXT;
+  END IF;
+  IF to_regclass('public.client_statement_transactions') IS NULL THEN
+    v_missing := v_missing || '20261107100000_client_statement_transactions.sql'::TEXT;
+  END IF;
+  IF to_regprocedure('public.firm_ids_with(text,text)') IS NULL
+     OR to_regprocedure('public.firm_dashboard(integer,boolean)') IS NULL THEN
+    v_missing := v_missing || '20261212100000_firm_workspace.sql'::TEXT;
+  END IF;
+  IF cardinality(v_missing) > 0 THEN
+    RAISE EXCEPTION 'client_books: install these migrations first, in this order: %', array_to_string(v_missing, ', ')
+      USING HINT = 'Nothing was changed. See docs/STEP-A-REPORT.md, "To deploy".';
+  END IF;
+END $$;
 
 -- -----------------------------------------------------------------------------
 -- 1. Report lines (what P&L / Balance Sheet lines an account rolls into)
