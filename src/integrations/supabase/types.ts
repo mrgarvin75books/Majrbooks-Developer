@@ -4128,6 +4128,54 @@ export type Database = {
         }[]
       }
       match_bank_line: { Args: { p_line_id: string; p_journal_entry_id: string }; Returns: undefined }
+      report_context: {
+        Args: { p_business_id: string }
+        Returns: {
+          business_id: string; books_name: string; firm_name: string; client_id: string | null; client_name: string | null
+          accounting_method: string; fiscal_year_start_month: number; lock_date: string | null
+        }[]
+      }
+      report_basis_notes: {
+        Args: { p_business_id: string; p_from: string | null; p_to: string }
+        Returns: { arap_entries_as_posted: number; payments_without_invoice: number }[]
+      }
+      report_profit_loss: {
+        Args: { p_business_id: string; p_from: string[]; p_to: string[]; p_basis?: string | null }
+        Returns: {
+          col: number; section: string; report_group: string; group_label: string; group_sort: number
+          account_id: string; account_number: string | null; account_name: string; amount: number
+        }[]
+      }
+      report_balance_sheet: {
+        Args: { p_business_id: string; p_as_of: string[]; p_basis?: string | null }
+        Returns: {
+          col: number; section: string; report_group: string; group_label: string; group_sort: number
+          account_id: string | null; account_number: string | null; account_name: string; amount: number; kind: string
+        }[]
+      }
+      report_cash_flow: {
+        Args: { p_business_id: string; p_from: string[]; p_to: string[]; p_basis?: string | null }
+        Returns: { col: number; section: string; line_key: string; line_label: string; line_sort: number; amount: number }[]
+      }
+      report_trial_balance: {
+        Args: { p_business_id: string; p_as_of: string[]; p_basis?: string | null }
+        Returns: {
+          col: number; account_id: string | null; account_number: string | null; account_name: string
+          account_class: string | null; report_group: string | null; debit: number; credit: number; kind: string
+        }[]
+      }
+      report_general_ledger: {
+        Args: {
+          p_business_id: string; p_from: string; p_to: string; p_basis?: string | null
+          p_account_ids?: string[] | null; p_search?: string | null
+        }
+        Returns: {
+          account_id: string; account_number: string | null; account_name: string; account_class: string | null
+          row_kind: string; entry_id: string | null; entry_number: string | null; entry_date: string; memo: string | null
+          description: string | null; reference: string | null; source_type: string | null; source_id: string | null
+          debit: number | null; credit: number | null; balance: number; converted: boolean
+        }[]
+      }
       bank_lines_summary: { Args: { p_business_id: string; p_from?: string | null; p_to?: string | null }; Returns: Json }
       bank_line_history: {
         Args: { p_line_id: string }
