@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
-import { ledgerErrorMessage, useCurrentBusiness } from "@/hooks/useCurrentBusiness";
+import { ledgerErrorMessage } from "@/hooks/useCurrentBusiness";
+import { useBooks } from "@/contexts/BooksContext";
 import { formatMoney, sumCents, toCents } from "@/lib/money";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -58,7 +59,7 @@ const sourceLabel = (e: Entry) => {
 
 const JournalEntryDetailDialog = ({ entryId, open, onOpenChange, onChanged }: JournalEntryDetailDialogProps) => {
   const { toast } = useToast();
-  const { canKeepBooks, business } = useCurrentBusiness();
+  const { canKeepBooks, books: business } = useBooks();
   const [entry, setEntry] = useState<Entry | null>(null);
   const [lines, setLines] = useState<Line[]>([]);
   const [loading, setLoading] = useState(false);

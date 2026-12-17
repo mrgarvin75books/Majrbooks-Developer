@@ -12,6 +12,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
+import { BooksProvider } from "@/contexts/BooksContext";
 import ClientRouteGuard from "@/components/ClientRouteGuard";
 import Index from "./pages/Index";
 import Auth from "./pages/Auth";
@@ -59,6 +60,7 @@ import InvoiceEditor from "./pages/InvoiceEditor";
 import ChartOfAccounts from "./pages/ChartOfAccounts";
 import ScheduleC from "./pages/ScheduleC";
 import AccountRegister from "./pages/AccountRegister";
+import BankAccounts from "./pages/BankAccounts";
 import BusinessHome from "./pages/BusinessHome";
 import ClientSubscriptions from "./pages/billing/ClientSubscriptions";
 import ProductRecommendations from "./pages/billing/ProductRecommendations";
@@ -119,6 +121,7 @@ const App = () => (
       <Sonner />
       <BrowserRouter>
         <AuthProvider>
+          <BooksProvider>
           <Routes>
             {/* ── Public (no auth required) ── */}
             <Route path="/" element={<Index />} />
@@ -211,6 +214,7 @@ const App = () => (
               <Route path="/sales-tax-summary" element={<SalesTaxSummary />} />
               <Route path="/chart-of-accounts" element={<ChartOfAccounts />} />
               <Route path="/accounts/:accountId/register" element={<AccountRegister />} />
+              <Route path="/bank-accounts" element={<BankAccounts />} />
               <Route path="/financial-dashboard" element={<FinancialDashboard />} />
               <Route path="/tasks" element={<Tasks />} />
               <Route path="/resources" element={<Resources />} />
@@ -244,6 +248,7 @@ const App = () => (
 
             <Route path="*" element={<NotFound />} />
           </Routes>
+          </BooksProvider>
         </AuthProvider>
       </BrowserRouter>
     </TooltipProvider>

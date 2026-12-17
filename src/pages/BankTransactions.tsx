@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { getFirmBooksId, NO_BOOKS } from "@/lib/scopeOwner";
 import { useAuth } from "@/contexts/AuthContext";
 import { format } from "date-fns";
 import { toast } from "sonner";
@@ -585,10 +586,13 @@ const BankTransactions = () => {
 
   const fetchChartAccounts = async () => {
     try {
+      if (!user) return;
+      const firmBooks = (await getFirmBooksId(user.id)) ?? NO_BOOKS;
       const { data, error } = await supabase
         .from("chart_of_accounts")
         .select("*")
         .eq("user_id", firmId)
+        .eq("business_id", firmBooks)
         .eq("is_active", true)
         .order("name");
 

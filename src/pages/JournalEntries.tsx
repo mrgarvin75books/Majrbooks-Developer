@@ -12,7 +12,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { FileText, Lock, Plus } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
-import { ledgerErrorMessage, useCurrentBusiness } from "@/hooks/useCurrentBusiness";
+import { ledgerErrorMessage } from "@/hooks/useCurrentBusiness";
+import { useBooks } from "@/contexts/BooksContext";
+import { BooksPicker, BooksUnavailable } from "@/components/books/BooksPicker";
 import CreateJournalEntryDialog from "@/components/CreateJournalEntryDialog";
 import JournalEntryDetailDialog, { statusLabel } from "@/components/JournalEntryDetailDialog";
 
@@ -32,7 +34,7 @@ interface EntryRow {
 const PAGE_SIZE = 100;
 
 const LockDateCard = () => {
-  const { business, canKeepBooks, refetch } = useCurrentBusiness();
+  const { books: business, canKeepBooks, refresh: refetch } = useBooks();
   const { toast } = useToast();
   const [editing, setEditing] = useState(false);
   const [date, setDate] = useState("");
@@ -103,7 +105,8 @@ const LockDateCard = () => {
 
 const JournalEntries = () => {
   const navigate = useNavigate();
-  const { business, canKeepBooks, isLoading: businessLoading, error: businessError } = useCurrentBusiness();
+  // Errors loading the books themselves are shown by <BooksUnavailable />.
+  const { books: business, canKeepBooks, loading: businessLoading } = useBooks();
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -128,7 +131,7 @@ const JournalEntries = () => {
     else if (e.source_type === "payment") navigate("/invoices");
   };
 
-  const loadError = businessError ?? error;
+  const loadError = error;
 
   return (
     <Layout>
@@ -140,12 +143,17 @@ const JournalEntries = () => {
               Every amount in your books, as debits and credits. Invoices and payments add entries here automatically.
             </p>
           </div>
-          {canKeepBooks && (
-            <Button onClick={() => setIsCreateOpen(true)}>
-              <Plus className="h-4 w-4 mr-2" /> New journal entry
-            </Button>
-          )}
+          <div className="flex flex-wrap items-center gap-3">
+            <BooksPicker />
+            {canKeepBooks && (
+              <Button onClick={() => setIsCreateOpen(true)}>
+                <Plus className="h-4 w-4 mr-2" /> New journal entry
+              </Button>
+            )}
+          </div>
         </div>
+
+        <BooksUnavailable />
 
         <LockDateCard />
 

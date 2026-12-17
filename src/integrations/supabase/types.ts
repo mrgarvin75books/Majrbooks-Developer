@@ -386,6 +386,27 @@ export type Database = {
         }
         Relationships: []
       }
+      coa_report_groups: {
+        Row: { account_class: string; key: string; label: string; section: string; sort: number; statement: string }
+        Insert: { account_class: string; key: string; label: string; section: string; sort: number; statement: string }
+        Update: { account_class?: string; key?: string; label?: string; section?: string; sort?: number; statement?: string }
+        Relationships: []
+      }
+      coa_template_accounts: {
+        Row: {
+          account_class: string; account_number: string; account_type: string; cash_flow_activity: string
+          detail_type: string; name: string; report_group: string; system_key: string | null; tax_line: string | null; template: string
+        }
+        Insert: {
+          account_class: string; account_number: string; account_type: string; cash_flow_activity: string
+          detail_type: string; name: string; report_group: string; system_key?: string | null; tax_line?: string | null; template: string
+        }
+        Update: {
+          account_class?: string; account_number?: string; account_type?: string; cash_flow_activity?: string
+          detail_type?: string; name?: string; report_group?: string; system_key?: string | null; tax_line?: string | null; template?: string
+        }
+        Relationships: []
+      }
       chart_of_accounts: {
         Row: {
           account_class: string | null
@@ -396,6 +417,10 @@ export type Database = {
           normal_balance: string | null
           parent_id: string | null
           system_key: string | null
+          report_group: string | null
+          cash_flow_activity: string | null
+          is_bank_account: boolean
+          tax_line: string | null
           account_type: string
           action_type: string
           bank_balance: number | null
@@ -416,6 +441,10 @@ export type Database = {
           is_system?: boolean
           parent_id?: string | null
           system_key?: string | null
+          report_group?: string | null
+          cash_flow_activity?: string | null
+          is_bank_account?: boolean
+          tax_line?: string | null
           account_type: string
           action_type?: string
           bank_balance?: number | null
@@ -436,6 +465,10 @@ export type Database = {
           is_system?: boolean
           parent_id?: string | null
           system_key?: string | null
+          report_group?: string | null
+          cash_flow_activity?: string | null
+          is_bank_account?: boolean
+          tax_line?: string | null
           account_type?: string
           action_type?: string
           bank_balance?: number | null
@@ -460,6 +493,7 @@ export type Database = {
           created_at: string
           id: string
           institution_name: string
+          ledger_account_id: string | null
           last_synced: string | null
           status: string
           updated_at: string
@@ -474,6 +508,7 @@ export type Database = {
           created_at?: string
           id?: string
           institution_name: string
+          ledger_account_id?: string | null
           last_synced?: string | null
           status?: string
           updated_at?: string
@@ -488,6 +523,7 @@ export type Database = {
           created_at?: string
           id?: string
           institution_name?: string
+          ledger_account_id?: string | null
           last_synced?: string | null
           status?: string
           updated_at?: string
@@ -3976,6 +4012,23 @@ export type Database = {
         }[]
       }
       my_permissions: { Args: { p_business_id: string }; Returns: string[] }
+      add_bank_account: {
+        Args: {
+          p_business_id: string; p_name: string; p_kind: string; p_institution?: string | null; p_last4?: string | null
+          p_opening_balance?: number; p_opening_date?: string | null; p_client_bank_account_id?: string | null
+        }
+        Returns: string
+      }
+      add_template_accounts: { Args: { p_business_id: string }; Returns: number }
+      can_access_client_books: { Args: { p_client_id: string }; Returns: boolean }
+      ensure_client_books: { Args: { p_client_id: string }; Returns: string }
+      list_my_books: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          accounting_method: string | null; business_id: string | null; client_id: string | null; client_number: string | null
+          client_status: string | null; kind: string; lock_date: string | null; name: string; role: string
+        }[]
+      }
       account_balances: {
         Args: { p_business_id: string; p_to: string; p_from?: string }
         Returns: {

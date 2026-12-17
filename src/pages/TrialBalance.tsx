@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/table";
 import { Calendar, Download, AlertCircle, CheckCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { getScopeOwnerId } from "@/lib/scopeOwner";
+import { getScopeOwnerId, getFirmBooksId, NO_BOOKS } from "@/lib/scopeOwner";
 import { format } from "date-fns";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -47,11 +47,13 @@ const TrialBalance = () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error("Not authenticated");
       const firmId = await getScopeOwnerId(user.id);
+      const firmBooks = (await getFirmBooksId(user.id)) ?? NO_BOOKS;
 
       const { data: accounts, error } = await supabase
         .from("chart_of_accounts")
         .select("*")
         .eq("user_id", firmId)
+        .eq("business_id", firmBooks)
         .eq("is_active", true)
         .order("account_type")
         .order("name");

@@ -9,7 +9,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
-import { ledgerErrorMessage, useCurrentBusiness } from "@/hooks/useCurrentBusiness";
+import { ledgerErrorMessage } from "@/hooks/useCurrentBusiness";
+import { useBooks } from "@/contexts/BooksContext";
 import { centsToDecimalString, formatMoney, parseMoney, validateJournalLines, type JournalLineInput } from "@/lib/money";
 import { Plus, Trash2 } from "lucide-react";
 
@@ -32,7 +33,7 @@ const today = () => {
  */
 const CreateJournalEntryDialog = ({ open, onOpenChange, onSuccess }: CreateJournalEntryDialogProps) => {
   const { toast } = useToast();
-  const { business, canKeepBooks } = useCurrentBusiness();
+  const { books: business, canKeepBooks } = useBooks();
   const [entryDate, setEntryDate] = useState(today());
   const [memo, setMemo] = useState("");
   const [reference, setReference] = useState("");
@@ -147,6 +148,7 @@ const CreateJournalEntryDialog = ({ open, onOpenChange, onSuccess }: CreateJourn
           <DialogTitle>New journal entry</DialogTitle>
           <DialogDescription>
             Each line is either a debit or a credit. The entry can be posted only when total debits equal total credits.
+            {business && <> Posting to <strong>{business.name}</strong>.</>}
           </DialogDescription>
         </DialogHeader>
 
