@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import * as XLSX from "xlsx";
 import { AlertTriangle, CheckCircle2, FileSpreadsheet, FileText, Loader2, Upload } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -17,6 +17,7 @@ import {
 import { categorize } from "@/lib/categorizeRules";
 import { sheetCategory } from "@/lib/sheetCategories";
 import { extractPdfPages, parsePdfStatement, PdfReadError, type PdfPage } from "@/lib/pdfStatement";
+import { accountFingerprint, guessPayee } from "@/lib/bankLines";
 
 interface Props {
   open: boolean;
@@ -24,6 +25,21 @@ interface Props {
   clientId: string;
   clientName: string;
   onImported: () => void;
+  /** Bank account (in the client's books) to put the lines in, if already known. */
+  defaultBankAccountId?: string | null;
+}
+
+interface BankChoice { id: string; name: string }
+
+/** The client's books and their bank accounts, or null when step B isn't installed / no books yet. */
+async function loadBankChoices(clientId: string): Promise<{ businessId: string; accounts: BankChoice[] } | null> {
+  const { data: biz, error } = await supabase.from("businesses").select("id").eq("client_id", clientId).maybeSingle();
+  if (error || !biz) return null;
+  const probe = await supabase.from("client_statement_transactions").select("bank_account_id").limit(1);
+  if (probe.error) return null; // the bank-line update isn't installed yet
+  const { data: accounts } = await supabase.from("chart_of_accounts").select("id, name, account_number")
+    .eq("business_id", biz.id).eq("is_bank_account", true).eq("is_active", true).order("account_number");
+  return { businessId: biz.id, accounts: (accounts ?? []).map((a) => ({ id: a.id, name: a.name })) };
 }
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -38,7 +54,19 @@ type Summary = { added: number; duplicates: number; updated: number; errors: num
  * are read from their text (see pdfStatement.ts). Lines are categorised by
  * rules; lines already imported are skipped.
  */
-export function ImportStatementDialog({ open, onOpenChange, clientId, clientName, onImported }: Props) {
+export function ImportStatementDialog({ open, onOpenChange, clientId, clientName, onImported, defaultBankAccountId = null }: Props) {
+  const [books, setBooks] = useState<{ businessId: string; accounts: BankChoice[] } | null>(null);
+  const [bankAccountId, setBankAccountId] = useState<string | null>(defaultBankAccountId);
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    loadBankChoices(clientId).then((b) => {
+      if (!live) return;
+      setBooks(b);
+      setBankAccountId((cur) => cur ?? defaultBankAccountId ?? (b?.accounts.length === 1 ? b.accounts[0].id : null));
+    });
+    return () => { live = false; };
+  }, [open, clientId, defaultBankAccountId]);
   const [fileName, setFileName] = useState("");
   const [workbook, setWorkbook] = useState<XLSX.WorkBook | null>(null);
   const [pdfPages, setPdfPages] = useState<PdfPage[] | null>(null);
@@ -156,14 +184,22 @@ export function ImportStatementDialog({ open, onOpenChange, clientId, clientName
       // Load the saved lines for the statement's dates page by page rather than
       // sending every fingerprint in the request: hundreds of long fingerprints
       // make the URL too long and the server answers "Bad Request".
-      const existingId = new Map<string, string>(); // fingerprint -> id
+      // A line counts as already imported when the same line (same fingerprint)
+      // is saved with no bank account yet or in the same bank account.
+      const withBank = !!books;
+      const target = withBank ? bankAccountId : null;
+      const existingId = new Map<string, string>(); // raw fingerprint -> id
       for (let from = 0; ; from += 1000) {
-        const { data, error: e } = await supabase.from("client_statement_transactions").select("id, fingerprint")
+        const { data, error: e } = await supabase.from("client_statement_transactions")
+          .select(withBank ? "id, fingerprint, bank_account_id" : "id, fingerprint")
           .eq("client_id", clientId)
           .gte("txn_date", period!.start).lte("txn_date", period!.end)
           .order("id").range(from, from + 999);
         if (e) throw e;
-        data?.forEach((d) => existingId.set(d.fingerprint, d.id));
+        (data as unknown as { id: string; fingerprint: string; bank_account_id?: string | null }[] | null)?.forEach((d) => {
+          const raw = d.fingerprint.replace(/^[0-9a-f-]{36}:/, "");
+          if (!d.bank_account_id || d.bank_account_id === target) existingId.set(raw, d.id);
+        });
         if (!data || data.length < 1000) break;
       }
       const existing = new Set(existingId.keys());
@@ -180,7 +216,8 @@ export function ImportStatementDialog({ open, onOpenChange, clientId, clientName
             type: l.type,
             category: l.category,
             notes: l.notes,
-            fingerprint: l.fingerprint,
+            fingerprint: accountFingerprint(target, l.fingerprint),
+            ...(withBank ? { bank_account_id: target, payee: guessPayee(l.description) } : {}),
           })),
           { onConflict: "client_id,fingerprint", ignoreDuplicates: true },
         );
@@ -209,6 +246,9 @@ export function ImportStatementDialog({ open, onOpenChange, clientId, clientName
           updated += ids.slice(i, i + 100).length;
         }
       }
+
+      // Fill category suggestions in the client's books (never posts anything).
+      if (books) await supabase.rpc("suggest_bank_lines", { p_business_id: books.businessId, p_line_ids: null });
 
       setDone({ added: fresh.length, duplicates: prepared.length - fresh.length, updated, errors: parsed?.errors.length ?? 0 });
       onImported();
@@ -252,6 +292,24 @@ export function ImportStatementDialog({ open, onOpenChange, clientId, clientName
           </div>
         ) : (
           <div className="space-y-5">
+            {books && (
+              <div className="space-y-1 max-w-sm">
+                <Label>Bank account in the books</Label>
+                {books.accounts.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    This client's books have no bank accounts yet. Add one on the Bank accounts page so these lines can be posted; you can still import now and choose the account later.
+                  </p>
+                ) : (
+                  <Select value={bankAccountId ?? NONE} onValueChange={(v) => setBankAccountId(v === NONE ? null : v)}>
+                    <SelectTrigger aria-label="Bank account"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {books.accounts.map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}
+                      <SelectItem value={NONE}>Choose later</SelectItem>
+                    </SelectContent>
+                  </Select>
+                )}
+              </div>
+            )}
             <label className="flex flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed p-6 cursor-pointer hover:bg-muted/40">
               <Upload className="h-8 w-8 text-muted-foreground" />
               <span className="text-sm font-medium">{reading ? "Reading PDF…" : fileName || "Click to choose a PDF, Excel or CSV file"}</span>

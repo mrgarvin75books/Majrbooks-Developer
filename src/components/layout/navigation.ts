@@ -181,8 +181,9 @@ export const practiceNav: NavSection[] = [
     items: [
       {
         // Opens any client's books (or the firm's) through the books picker.
-        id: "client-books", label: "Client books", path: "/chart-of-accounts", icon: BookOpen,
+        id: "client-books", label: "Client books", path: "/books/transactions", icon: BookOpen,
         children: [
+          { label: "Transactions", path: "/books/transactions" },
           { label: "Chart of accounts", path: "/chart-of-accounts" },
           { label: "Bank accounts", path: "/bank-accounts" },
           { label: "Journal entries", path: "/journal-entries" },

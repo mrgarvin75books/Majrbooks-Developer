@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { FileSpreadsheet, History, Landmark, Trash2, Upload } from "lucide-react";
+import { BookOpen, FileSpreadsheet, History, Landmark, Trash2, Upload } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -17,6 +17,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { formatMoney, toCents } from "@/lib/money";
 import { ALL_CATEGORY_NAMES, categoryFor, computeSummary, type TxType } from "@/lib/scheduleC";
 import { ImportStatementDialog } from "./ImportStatementDialog";
+import { useBooks } from "@/contexts/BooksContext";
+import { ledgerErrorMessage } from "@/hooks/useCurrentBusiness";
 
 interface Props {
   clientId: string;
@@ -152,11 +154,13 @@ export function ClientTransactionsCard({ clientId, clientName }: Props) {
     }
   };
 
+  const { list: booksList, selectClient } = useBooks();
+
   const undoImport = async () => {
     if (!undoId) return;
     const { error } = await supabase.from("client_statement_imports").delete().eq("id", undoId);
     setUndoId(null);
-    if (error) { toast.error(error.message); return; }
+    if (error) { toast.error(ledgerErrorMessage(error)); return; }
     toast.success("Import removed");
     refresh();
   };
@@ -176,6 +180,11 @@ export function ClientTransactionsCard({ clientId, clientName }: Props) {
             {lines.length > 0 && (
               <Button variant="outline" onClick={() => navigate(`/schedule-c?client=${clientId}&year=${activeYear}`)}>
                 <FileSpreadsheet className="h-4 w-4 mr-2" /> P&amp;L and Schedule C
+              </Button>
+            )}
+            {booksList.some((b) => b.kind === "client" && b.client_id === clientId) && (
+              <Button variant="outline" onClick={async () => { await selectClient(clientId); navigate("/books/transactions"); }}>
+                <BookOpen className="h-4 w-4 mr-2" /> Review and post to books
               </Button>
             )}
             <Button variant="ghost" size="icon" onClick={() => setHistoryOpen((o) => !o)} aria-label="Import history"><History className="h-4 w-4" /></Button>
