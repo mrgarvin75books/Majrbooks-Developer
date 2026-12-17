@@ -1,6 +1,6 @@
 # Accounting modules: Step A, client books
 
-Branch: `claude/exciting-cori-rm9nap` · 2026-12-17 · Committed, **not deployed**. It has not been run against live Supabase.
+Branch: `claude/exciting-cori-rm9nap` · 2026-12-17 · **Database installed on production on 2026-12-17** by the owner via the SQL Editor, using `supabase/install/2026-12-17_ledger_and_client_books.sql` after a backup into `private_backup`. Result: 2 firm books, 0 accounts without books, 2 legacy entries, 18 system accounts, 43 report lines, 45 template accounts, all as expected. The installer was not recorded in Supabase's migration history; the migrations are idempotent, so `supabase db push` later is harmless. The frontend reaches majrbooks.com only when this branch is merged to `main`.
 
 This is step A of the plan in `ACCOUNTING-MODULES-AUDIT-AND-PLAN.md`, built with the decisions you approved (D1–D5).
 
