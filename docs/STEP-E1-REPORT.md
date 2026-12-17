@@ -1,6 +1,6 @@
 # Accounting modules: Step E1, invoicing and billing (core)
 
-Branch: `claude/exciting-cori-rm9nap` · 2026-12-17 · **Not installed yet.** The owner installs it in the Supabase SQL Editor with `supabase/install/2026-12-21_billing.sql`.
+Branch: `claude/exciting-cori-rm9nap` · 2026-12-17 · **Database installed on production on 2026-12-17** by the owner via the SQL Editor (`supabase/install/2026-12-21_billing.sql`). Result: 14 billing functions; 3 new tables with RLS; 0 old statuses; 0 duplicate invoice numbers; 1 existing invoice, not linked to a client (no unique match); 0 unbalanced entries. The screens reach majrbooks.com when this branch is merged to `main`.
 
 This is the first half of step E in `ACCOUNTING-MODULES-AUDIT-AND-PLAN.md`. It puts invoices, payments, refunds and recurring billing on the ledger built in steps A to D. It also rewires the existing invoice screens to use it.
 
