@@ -1,6 +1,6 @@
 # Accounting modules: Step C, financial reports
 
-Branch: `claude/exciting-cori-rm9nap` · 2026-12-17 · **Not installed yet.** Install `supabase/install/2026-12-19_ledger_reports.sql` in the SQL Editor (see "To install"). The screens reach majrbooks.com when this branch is merged to `main`.
+Branch: `claude/exciting-cori-rm9nap` · 2026-12-17 · **Database installed on production on 2026-12-17** by the owner via the SQL Editor (`supabase/install/2026-12-19_ledger_reports.sql`). Result: 7 report functions; 4 sets of books; 0 books unbalanced on either basis (the 2 legacy entries balance); 2 ledger entries. The screens reach majrbooks.com when this branch is merged to `main`.
 
 This is step C of the plan in `ACCOUNTING-MODULES-AUDIT-AND-PLAN.md`. It builds on steps A and B, which are installed on production. It covers acceptance tests 2, 7, 9, 10 and 11.
 
