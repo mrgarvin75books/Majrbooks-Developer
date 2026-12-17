@@ -52,6 +52,10 @@ const handler = async (req: Request): Promise<Response> => {
       }
     }
 
+    if (invoice.status === "void" || invoice.status === "cancelled") {
+      throw new HttpError(400, "This invoice is void and cannot be sent");
+    }
+
     if (!invoice.client_email) {
       throw new HttpError(400, "This invoice has no client email address");
     }
@@ -110,8 +114,11 @@ const handler = async (req: Request): Promise<Response> => {
 
           <div style="text-align: right; margin-bottom: 20px;">
             <p><strong>Subtotal:</strong> $${Number(invoice.subtotal || invoice.amount).toFixed(2)}</p>
+            ${Number(invoice.discount || 0) > 0 ? `<p><strong>Discount:</strong> -$${Number(invoice.discount).toFixed(2)}</p>` : ""}
             <p><strong>Tax:</strong> $${Number(invoice.tax || 0).toFixed(2)}</p>
-            <p style="font-size: 1.2em; color: #00C896;"><strong>Amount Due:</strong> $${Number(invoice.amount).toFixed(2)}</p>
+            <p><strong>Total:</strong> $${Number(invoice.amount).toFixed(2)}</p>
+            ${Number(invoice.amount_paid || 0) > 0 ? `<p><strong>Paid:</strong> -$${Number(invoice.amount_paid).toFixed(2)}</p>` : ""}
+            <p style="font-size: 1.2em; color: #00C896;"><strong>Amount Due:</strong> $${(Number(invoice.amount) - Number(invoice.amount_paid || 0)).toFixed(2)}</p>
           </div>
 
           ${invoice.notes ? `
@@ -144,13 +151,11 @@ const handler = async (req: Request): Promise<Response> => {
 
     console.log(`Invoice ${invoice.invoice_number} sent to ${invoice.client_email}`, emailData);
 
-    // Update invoice status to pending if it was draft
-    if (invoice.status === "draft") {
-      await supabase
-        .from("invoices")
-        .update({ status: "pending" })
-        .eq("id", invoiceId);
-    }
+    // A draft that has been emailed is sent: this posts it to the books.
+    await supabase
+      .from("invoices")
+      .update(invoice.status === "draft" ? { status: "sent", sent_at: new Date().toISOString() } : { sent_at: new Date().toISOString() })
+      .eq("id", invoiceId);
 
     return jsonResponse({
       success: true,

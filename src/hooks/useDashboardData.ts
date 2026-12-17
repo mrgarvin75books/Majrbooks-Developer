@@ -153,12 +153,13 @@ export function useDashboardKPIs() {
         if (prevInvError) throw prevInvError;
 
         // Calculate invoice-based metrics
-        const totalInvoiced = (allInvoices || []).reduce((sum, inv) => sum + Number(inv.amount), 0);
-        const totalPaid = (allInvoices || [])
-          .filter(inv => inv.status === 'paid')
-          .reduce((sum, inv) => sum + Number(inv.amount), 0);
-        const totalOutstanding = (allInvoices || [])
-          .filter(inv => inv.status !== 'paid' && inv.status !== 'draft')
+        // Drafts are not billed yet and void invoices no longer count.
+        const billed = (allInvoices || []).filter(inv => !['draft', 'void', 'cancelled'].includes(inv.status));
+        const totalInvoiced = billed.reduce((sum, inv) => sum + Number(inv.amount), 0);
+        const totalPaid = billed.reduce((sum, inv) =>
+          sum + (inv.status === 'paid' && !Number(inv.amount_paid) ? Number(inv.amount) : Number(inv.amount_paid || 0)), 0);
+        const totalOutstanding = billed
+          .filter(inv => inv.status !== 'paid')
           .reduce((sum, inv) => sum + Number(inv.amount) - Number(inv.amount_paid || 0), 0);
 
         // Calculate revenue from BOTH transactions AND paid invoices
@@ -314,7 +315,7 @@ export function useCashflowData() {
         const { data: invoices, error: invoicesError } = await supabase
           .from('invoices')
           .select('*')
-          .in('status', ['pending', 'sent'])
+          .in('status', ['sent', 'partially_paid'])
           .gte('due_date', format(now, 'yyyy-MM-dd'))
           .lte('due_date', format(thirtyDaysFromNow, 'yyyy-MM-dd'));
 
@@ -453,9 +454,10 @@ export function useProfitLossData() {
         if (invoicesError) throw invoicesError;
 
         // Calculate invoice-based revenue
-        const invoiceRevenue = (invoices || []).reduce((sum, inv) => sum + Number(inv.amount), 0);
-        const paidInvoices = (invoices || []).filter(inv => inv.status === 'paid').length;
-        const pendingInvoices = (invoices || []).filter(inv => inv.status !== 'paid' && inv.status !== 'draft').length;
+        const billedThisMonth = (invoices || []).filter(inv => !['draft', 'void', 'cancelled'].includes(inv.status));
+        const invoiceRevenue = billedThisMonth.reduce((sum, inv) => sum + Number(inv.amount), 0);
+        const paidInvoices = billedThisMonth.filter(inv => inv.status === 'paid').length;
+        const pendingInvoices = billedThisMonth.filter(inv => inv.status !== 'paid').length;
 
         const transactionIncome = (transactions || [])
           .filter(t => t.type === 'income')

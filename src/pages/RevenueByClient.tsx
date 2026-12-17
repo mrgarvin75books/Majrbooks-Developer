@@ -63,7 +63,7 @@ const RevenueByClient = () => {
         .eq("user_id", firmId)
         .gte("issue_date", format(dateRange.start, "yyyy-MM-dd"))
         .lte("issue_date", format(dateRange.end, "yyyy-MM-dd"))
-        .in("status", ["paid", "sent"]);
+        .in("status", ["paid", "sent", "partially_paid"]);
 
       if (error) throw error;
 

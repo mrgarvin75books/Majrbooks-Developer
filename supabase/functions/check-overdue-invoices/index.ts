@@ -21,12 +21,13 @@ serve(async (req) => {
     // Get today's date
     const today = new Date().toISOString().split("T")[0];
 
-    // Find overdue invoices (due_date < today and status is pending or draft)
+    // Overdue: sent (or part paid) and past the due date. "Overdue" is not a
+    // stored status; it is worked out from the due date and balance.
     let invoiceQuery = supabase
       .from("invoices")
       .select("*")
       .lt("due_date", today)
-      .in("status", ["pending", "draft"])
+      .in("status", ["sent", "partially_paid"])
       .order("due_date", { ascending: true });
     if (scopeUserId) invoiceQuery = invoiceQuery.eq("user_id", scopeUserId);
     const { data: overdueInvoices, error: invoicesError } = await invoiceQuery;

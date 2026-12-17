@@ -11,9 +11,9 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { ArrowLeft, Mail, Phone, Building, MapPin, User, FileText, Calendar, Download, FileSpreadsheet, DollarSign, Plus, Upload, Trash2, File, FileImage, Loader2, FolderOpen, Folder, FolderPlus, ChevronRight, Pencil, Eye, ExternalLink, FolderInput, ArrowUp, Users, Briefcase, Hash, BookOpen } from "lucide-react";
 import { format } from "date-fns";
-import { CreateInvoiceDialog } from "@/components/CreateInvoiceDialog";
-import { EditInvoiceDialog } from "@/components/EditInvoiceDialog";
 import { RecurringInvoiceDialog } from "@/components/RecurringInvoiceDialog";
+import { INVOICE_STATUS_CLASS, INVOICE_STATUS_LABEL, formatInvoiceDate, invoiceBalanceCents, invoiceDisplayStatus } from "@/lib/invoices";
+import { formatMoney, toCents } from "@/lib/money";
 import { EditClientDialog } from "@/components/EditClientDialog";
 import { AssignStaffSelect } from "@/components/firm/AssignStaffSelect";
 import { maskTaxId, serviceTypeLabel } from "@/lib/serviceTypes";
@@ -65,6 +65,7 @@ interface Invoice {
   id: string;
   invoice_number: string;
   amount: number;
+  amount_paid: number | null;
   status: string;
   issue_date: string;
   due_date: string;
@@ -139,16 +140,17 @@ const ClientDetails = () => {
       if (clientError) throw clientError;
       setClient(clientData);
 
-      // Load associated invoices
-      const { data: invoicesData, error: invoicesError } = await supabase
-        .from("invoices")
-        .select("*")
-        .eq("client_name", clientData.client_name)
-        .eq("user_id", resolvedOwnerId)
-        .order("issue_date", { ascending: false });
-
-      if (invoicesError) throw invoicesError;
-      setInvoices(invoicesData || []);
+      // The client's invoices: linked by client, plus older ones that were
+      // only ever matched by name.
+      const [linked, byName] = await Promise.all([
+        supabase.from("invoices").select("*").eq("user_id", resolvedOwnerId).eq("client_id", clientData.id),
+        supabase.from("invoices").select("*").eq("user_id", resolvedOwnerId).is("client_id", null)
+          .in("client_name", [clientData.client_name, clientData.business_name].filter(Boolean) as string[]),
+      ]);
+      if (linked.error) throw linked.error;
+      if (byName.error) throw byName.error;
+      setInvoices([...(linked.data ?? []), ...(byName.data ?? [])]
+        .sort((a, b) => (a.issue_date < b.issue_date ? 1 : a.issue_date > b.issue_date ? -1 : 0)));
     } catch (error) {
       console.error("Error loading client data:", error);
     } finally {
@@ -702,18 +704,22 @@ const ClientDetails = () => {
                     <div className="flex-1">
                       <div className="flex items-center gap-3">
                         <p className="font-semibold">{invoice.invoice_number}</p>
-                        <Badge className={getStatusBadge(invoice.status)}>
-                          {invoice.status.charAt(0).toUpperCase() + invoice.status.slice(1)}
-                        </Badge>
+                        {(() => {
+                          const st = invoiceDisplayStatus(invoice);
+                          return <Badge className={INVOICE_STATUS_CLASS[st]}>{INVOICE_STATUS_LABEL[st]}</Badge>;
+                        })()}
                       </div>
                       <div className="flex items-center gap-4 mt-1 text-sm text-muted-foreground">
-                        <span>Issued: {format(new Date(invoice.issue_date), "MMM d, yyyy")}</span>
-                        <span>Due: {format(new Date(invoice.due_date), "MMM d, yyyy")}</span>
+                        <span>Issued: {formatInvoiceDate(invoice.issue_date)}</span>
+                        <span>Due: {formatInvoiceDate(invoice.due_date)}</span>
                       </div>
                     </div>
                     <div className="flex items-center gap-4">
                       <div className="text-right">
-                        <p className="text-xl font-bold">${invoice.amount.toFixed(2)}</p>
+                        <p className="text-xl font-bold">{formatMoney(toCents(invoice.amount))}</p>
+                        {invoiceDisplayStatus(invoice) !== "void" && invoiceBalanceCents(invoice) > 0 && invoice.status !== "draft" && (
+                          <p className="text-xs text-muted-foreground">{formatMoney(invoiceBalanceCents(invoice))} due</p>
+                        )}
                       </div>
                       <Button
                         variant="outline"
@@ -960,7 +966,8 @@ const ClientDetails = () => {
       <RecurringInvoiceDialog
         open={recurringInvoiceOpen}
         onOpenChange={setRecurringInvoiceOpen}
-        clientName={client?.client_name || ""}
+        clientId={client?.id ?? null}
+        clientName={client?.business_name?.trim() || client?.client_name || ""}
         clientEmail={client?.email || ""}
       />
 
