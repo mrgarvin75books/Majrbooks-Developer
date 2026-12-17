@@ -4329,6 +4329,37 @@ export type Database = {
           days_past_due: number; bucket: string
         }[]
       }
+      invoice_dashboard: {
+        Args: { p_from?: string | null; p_to?: string | null; p_as_of?: string; p_firm?: string | null }
+        Returns: {
+          total_invoiced: number; invoiced_count: number; total_paid: number
+          outstanding: number; outstanding_count: number; overdue: number; overdue_count: number
+          draft_amount: number; draft_count: number; recurring_monthly: number; recurring_count: number
+        }[]
+      }
+      ar_summary: {
+        Args: { p_as_of?: string; p_firm?: string | null }
+        Returns: { aging_total: number; ledger_ar: number; legacy_paid: number; legacy_paid_count: number; other_difference: number }[]
+      }
+      client_statement: {
+        Args: { p_client_id: string; p_from: string; p_to: string }
+        Returns: {
+          line_no: number; line_date: string; kind: string; reference: string | null; description: string
+          charge: number | null; credit: number | null; balance: number; invoice_id: string | null
+        }[]
+      }
+      save_recurring_invoice: {
+        Args: { p_id: string | null; p_data: Json; p_lines: Json }
+        Returns: string
+      }
+      set_recurring_status: {
+        Args: { p_id: string; p_status: string; p_skip_missed?: boolean }
+        Returns: string
+      }
+      set_arrangement_status: {
+        Args: { p_id: string; p_status: string; p_skip_missed?: boolean }
+        Returns: undefined
+      }
       invoice_display_status: {
         Args: { p_status: string; p_due_date: string; p_amount: number; p_amount_paid: number; p_as_of?: string }
         Returns: string

@@ -80,7 +80,11 @@ export const businessNav: NavSection[] = [
         children: [
           { label: "Invoices", path: "/invoices" },
           { label: "New invoice", path: "/invoice/new" },
-          { label: "Templates and recurring", path: "/invoice-templates" },
+          { label: "Recurring invoices", path: "/recurring-invoices" },
+          { label: "Billing arrangements", path: "/billing-arrangements" },
+          { label: "AR aging", path: "/ar-aging" },
+          { label: "Client statements", path: "/statements" },
+          { label: "Invoice templates", path: "/invoice-templates" },
           { label: "Income by customer", path: "/revenue-by-client" },
           { label: "Sales tax", path: "/sales-tax-summary" },
         ],

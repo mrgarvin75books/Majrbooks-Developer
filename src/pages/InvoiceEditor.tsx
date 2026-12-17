@@ -31,6 +31,7 @@ import RecordPaymentDialog from "@/components/RecordPaymentDialog";
 import { InvoicePayments } from "@/components/invoices/InvoicePayments";
 import { InvoiceHistory } from "@/components/invoices/InvoiceHistory";
 import { ReasonDialog } from "@/components/invoices/ReasonDialog";
+import { linkInvoiceToPortal } from "@/components/invoices/portal";
 import { accountLabel, useInvoiceAccounts } from "@/components/invoices/useInvoiceAccounts";
 
 interface Line {
@@ -242,13 +243,7 @@ const InvoiceEditor = () => {
 
   // Clients with a portal account see their invoices there.
   const linkPortalAccount = async (invoiceId: string) => {
-    if (!clientEmail.trim() || !firmId) return;
-    const { data: invitation } = await supabase.from("client_invitations").select("client_user_id")
-      .eq("user_id", firmId).eq("client_email", clientEmail.trim()).eq("status", "accepted")
-      .not("client_user_id", "is", null).maybeSingle();
-    if (invitation?.client_user_id) {
-      await supabase.from("invoices").update({ client_user_id: invitation.client_user_id }).eq("id", invoiceId);
-    }
+    if (firmId) await linkInvoiceToPortal(firmId, invoiceId, clientEmail);
   };
 
   const rpcAction = async (fn: () => PromiseLike<{ error: unknown }>, done: string) => {
