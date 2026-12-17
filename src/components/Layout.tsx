@@ -300,8 +300,12 @@ const Layout = ({ children }: LayoutProps) => {
       id: "sales", path: "/invoices", label: "Sales", icon: DollarSign, hasChevron: true, module: "invoices",
       subItems: [
         { path: "/invoices", label: "Invoices" },
-        { path: "/invoice-templates", label: "Invoice Templates" },
         { path: "/invoice/new", label: "New Invoice" },
+        { path: "/recurring-invoices", label: "Recurring Invoices" },
+        { path: "/billing-arrangements", label: "Billing Arrangements" },
+        { path: "/ar-aging", label: "AR Aging" },
+        { path: "/statements", label: "Client Statements" },
+        { path: "/invoice-templates", label: "Invoice Templates" },
         { path: "/revenue-by-client", label: "Revenue by Client" },
         { path: "/sales-tax-summary", label: "Sales Tax Summary" },
       ],

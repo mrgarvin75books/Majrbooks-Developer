@@ -57,6 +57,10 @@ import TrialBalance from "./pages/TrialBalance";
 import BankReconciliation from "./pages/BankReconciliation";
 import SalesTaxSummary from "./pages/SalesTaxSummary";
 import InvoiceEditor from "./pages/InvoiceEditor";
+import RecurringInvoices from "./pages/RecurringInvoices";
+import ArAging from "./pages/ArAging";
+import ClientStatements from "./pages/ClientStatements";
+import BillingArrangements from "./pages/BillingArrangements";
 import ChartOfAccounts from "./pages/ChartOfAccounts";
 import ScheduleC from "./pages/ScheduleC";
 import AccountRegister from "./pages/AccountRegister";
@@ -177,6 +181,10 @@ const App = () => (
               <Route path="/invoices" element={<Invoices />} />
               <Route path="/invoice-templates" element={<InvoiceTemplates />} />
               <Route path="/invoice/:id?" element={<InvoiceEditor />} />
+              <Route path="/recurring-invoices" element={<RecurringInvoices />} />
+              <Route path="/ar-aging" element={<ArAging />} />
+              <Route path="/statements" element={<ClientStatements />} />
+              <Route path="/billing-arrangements" element={<BillingArrangements />} />
               <Route path="/tax-returns" element={<TaxReturns />} />
               <Route path="/schedule-c" element={<ScheduleC />} />
               <Route path="/tax-majr-ai" element={<TaxMajrAiLogin />} />

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { usePermissions } from "@/hooks/usePermissions";
@@ -12,6 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { DollarSign, FileText, Plus } from "lucide-react";
 import RecordPaymentDialog from "@/components/RecordPaymentDialog";
+import { InvoiceDashboardTiles } from "@/components/invoices/InvoiceDashboardTiles";
 import { formatMoney, toCents } from "@/lib/money";
 import {
   INVOICE_STATUS_CLASS,
@@ -51,6 +52,7 @@ const Invoices = () => {
   const canEdit = hasModuleAccess("invoices", "edit");
   const location = useLocation();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const [paying, setPaying] = useState<InvoiceRow | null>(null);
   const filter = FILTERS.find((f) => f.value === new URLSearchParams(location.search).get("status")) ?? FILTERS[0];
@@ -98,6 +100,8 @@ const Invoices = () => {
             </Button>
           )}
         </div>
+
+        <InvoiceDashboardTiles />
 
         <div className="flex flex-wrap items-center gap-2">
           {FILTERS.map((tab) => (
@@ -183,7 +187,7 @@ const Invoices = () => {
           invoice={paying ? { ...paying, amount: Number(paying.amount), amount_paid: Number(paying.amount_paid ?? 0) } : null}
           open={!!paying}
           onOpenChange={(o) => !o && setPaying(null)}
-          onSuccess={() => invoices.refetch()}
+          onSuccess={() => { invoices.refetch(); queryClient.invalidateQueries({ queryKey: ["invoice-dashboard"] }); }}
         />
       </div>
     </Layout>

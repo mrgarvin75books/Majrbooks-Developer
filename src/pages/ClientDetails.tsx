@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { ArrowLeft, Mail, Phone, Building, MapPin, User, FileText, Calendar, Download, FileSpreadsheet, DollarSign, Plus, Upload, Trash2, File, FileImage, Loader2, FolderOpen, Folder, FolderPlus, ChevronRight, Pencil, Eye, ExternalLink, FolderInput, ArrowUp, Users, Briefcase, Hash, BookOpen } from "lucide-react";
 import { format } from "date-fns";
-import { RecurringInvoiceDialog } from "@/components/RecurringInvoiceDialog";
+import { RecurringEditorDialog } from "@/components/invoices/RecurringEditorDialog";
 import { INVOICE_STATUS_CLASS, INVOICE_STATUS_LABEL, formatInvoiceDate, invoiceBalanceCents, invoiceDisplayStatus } from "@/lib/invoices";
 import { formatMoney, toCents } from "@/lib/money";
 import { EditClientDialog } from "@/components/EditClientDialog";
@@ -690,6 +690,12 @@ const ClientDetails = () => {
                   <Plus className="h-4 w-4 mr-2" />
                   Recurring
                 </Button>
+                <Button variant="outline" onClick={() => navigate(`/statements?client=${id}`)}>
+                  Statement
+                </Button>
+                <Button variant="ghost" onClick={() => navigate(`/recurring-invoices?client=${id}&tab=all`)}>
+                  Schedules
+                </Button>
               </div>
             </div>
           </CardHeader>
@@ -963,12 +969,11 @@ const ClientDetails = () => {
         </Card>
       </div>
 
-      <RecurringInvoiceDialog
+      <RecurringEditorDialog
         open={recurringInvoiceOpen}
         onOpenChange={setRecurringInvoiceOpen}
-        clientId={client?.id ?? null}
-        clientName={client?.business_name?.trim() || client?.client_name || ""}
-        clientEmail={client?.email || ""}
+        presetClientId={client?.id ?? null}
+        onSaved={() => navigate(`/recurring-invoices?client=${id}&tab=all`)}
       />
 
       <EditClientDialog
