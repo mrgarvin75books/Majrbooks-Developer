@@ -1,6 +1,6 @@
 # MAJR Pro "+ Add to MAJR Books": bookkeeping clients arrive with their books
 
-Branch: `claude/exciting-cori-rm9nap` · 2026-12-18 · **Built and tested. Not installed on production yet.**
+Branch: `claude/exciting-cori-rm9nap` · 2026-12-18 · **Installed on production on 2026-12-18** by the owner via the SQL Editor (`supabase/install/2026-12-23_partner_bookkeeping_books.sql`). Result: `partner_books_functions` = 3, `bookkeeping_clients_without_books` = 0, `bookkeeping_clients_with_books` = 0 (no client had yet been sent from MAJR Pro for bookkeeping, so the one-time step created nothing), `unbalanced_entries` = 0.
 
 ## What was checked
 
