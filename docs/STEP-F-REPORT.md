@@ -2,6 +2,8 @@
 
 Branch: `claude/exciting-cori-rm9nap` · 2026-12-17 · **No database install needed.** Step F changes no tables or functions and posts nothing. It adds a read-only health check to run in the SQL Editor (`supabase/install/2026-12-23_health_check.sql`).
 
+**Health check run on production on 2026-12-18** by the owner: all nine must-be-0 columns are 0, and `invoices_not_in_ledger` = 0 and `paid_amounts_without_payments` = 0. Findings F-1 and F-2 therefore affect no production data, and no backfill is needed (D6 closed: option 1, leave it).
+
 Step F is the last step of the plan (`docs/ACCOUNTING-MODULES-AUDIT-AND-PLAN.md` §5.8 and §7). It covers acceptance test 15: "existing MAJR Books data and features remain intact." It delivers:
 - the brief's menu groups in the sidebar people actually see;
 - a regression pass over existing data and screens;
@@ -97,7 +99,7 @@ The browser check ran against the real app, backed by an in-memory copy of the r
   The regression test plants each of these problems in turn and confirms the check flags it. Three of them (rows without books, duplicate invoice numbers, invoices posted twice) can't even be planted, because the database refuses them outright. The check also reports the F-1 and F-2 counts for information.
 - **`docs/PRODUCTION-SMOKE-TEST.md`:** a 20-minute checklist for production after each release. It walks all 15 acceptance tests with a dedicated "ZZ Smoke Test (do not bill)" client, then voids what it created.
 
-## 4. Findings in data that predates the ledger (proposal D6, needs your decision)
+## 4. Findings in data that predates the ledger (D6: closed, production has none)
 
 **F-1. Invoices created before the ledger engine have no ledger entry.**
 - The engine posts an invoice when it is saved. Invoices saved before 2026-12-17, when the ledger was installed, were never posted.

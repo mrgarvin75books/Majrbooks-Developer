@@ -186,6 +186,7 @@ Request:
 | `{status:"already_linked", ...}` | A client of this firm already carries this `external_ref` (a second click, or a retry) | As for `created`. Never a duplicate |
 
 **Existing MAJR Books data is never overwritten.** When linking, or on a repeat click, only **blank** fields are filled in. `fields_filled` names them (never their values).
+**Bookkeeping clients arrive ready to work on** (since 2026-12-23). With `created`, `linked` and `already_linked`, if the service you sent or the one stored in MAJR Books is `bookkeeping` or `tax_and_bookkeeping`, the client's books (standard chart of accounts, ledger) are created in the same transaction. They are created once; a second click never creates a second set. Tax-only clients get none. The answer is unchanged, so MAJR Pro needs no change.
 **Failures leave nothing behind.** Creating or linking-and-filling is one database statement, so it either completes or writes nothing. 5xx and network errors are safe to retry with the same body. Errors use the codes in the table above §4.1, plus `not_eligible` (422).
 
 ### 4.6 `partner-client-status`: the client list column and filters
