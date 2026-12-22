@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import Layout from "@/components/Layout";
 import { FirmBanner } from "@/components/firm/FirmBanner";
+import { QuickstartCard } from "@/components/quickstart/QuickstartCard";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -237,6 +238,7 @@ const Dashboard = () => {
     <Layout>
       <div className="space-y-6">
         <FirmBanner />
+        <QuickstartCard />
 
         {/* Welcome Banner */}
         <div className="rounded-xl overflow-hidden" style={{ background: "linear-gradient(135deg, #0f1f3d 0%, #1a3a6b 60%, #0f1f3d 100%)" }}>

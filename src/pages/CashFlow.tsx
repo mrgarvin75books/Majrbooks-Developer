@@ -8,6 +8,7 @@ import {
   CheckBanner, EmptyBooks, ExportMenu, ReportControls, ReportError, ReportHeading, ReportPage, ReportSkeleton, ReportTable, SummaryTile,
 } from "@/components/reports/ReportShell";
 import { periodText, useReportSetup, useStableMeta } from "@/components/reports/useReport";
+import { useRecordReportView } from "@/hooks/useQuickstart";
 
 /**
  * Statement of Cash Flows (direct method) from movements on cash accounts
@@ -38,6 +39,7 @@ const CashFlow = () => {
     return { ...d, notes: ["Cash means the accounts marked as cash in the chart of accounts (bank and cash accounts). Each movement is classified by the other side of its journal entry; transfers between cash accounts are not cash flows."] };
   }, [report.data, columns]);
   const meta = useStableMeta(ctx, periodText("period", filters.from, filters.to), basis, report.data);
+  useRecordReportView("cash_flow", businessId, !!report.data);
   const line = (key: string) => doc?.rows.find((r) => r.key === key)?.cells[1] as number | undefined ?? 0;
 
   return (

@@ -8,6 +8,7 @@ import {
   CheckBanner, EmptyBooks, ExportMenu, ReportControls, ReportError, ReportHeading, ReportPage, ReportSkeleton, ReportTable, SummaryTile,
 } from "@/components/reports/ReportShell";
 import { glLink, periodText, useBasisNotes, useReportSetup, useStableMeta } from "@/components/reports/useReport";
+import { useRecordReportView } from "@/hooks/useQuickstart";
 
 /**
  * Balance Sheet from the ledger (report_balance_sheet). Retained earnings and
@@ -37,6 +38,7 @@ const BalanceSheet = () => {
     return { ...d, notes: [...d.notes, ...(notes ?? [])] };
   }, [report.data, columns, notes]);
   const meta = useStableMeta(ctx, periodText("asOf", filters.to, filters.to), basis, report.data);
+  useRecordReportView("balance_sheet", businessId, !!report.data);
   const fyStart = valid ? fiscalYearStart(filters.to, ctx?.fiscal_year_start_month ?? 1) : filters.to;
 
   return (

@@ -19,6 +19,7 @@ import {
   EmptyBooks, ExportMenu, ReportControls, ReportError, ReportHeading, ReportPage, ReportSkeleton,
 } from "@/components/reports/ReportShell";
 import { periodText, useReportSetup, useStableMeta } from "@/components/reports/useReport";
+import { useRecordReportView } from "@/hooks/useQuickstart";
 
 const PAGE = 500;
 
@@ -73,6 +74,7 @@ const GeneralLedger = () => {
 
   const doc = useMemo(() => (report.data ? buildGeneralLedger(report.data) : null), [report.data]);
   const meta = useStableMeta(ctx, periodText("period", filters.from, filters.to), basis, report.data);
+  useRecordReportView("general_ledger", businessId, !!report.data);
   const lineCount = report.data?.filter((r) => r.row_kind === "line").length ?? 0;
 
   // Screen rows: account header, lines, account total, capped at `limit` lines.

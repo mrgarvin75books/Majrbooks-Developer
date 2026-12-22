@@ -36,13 +36,14 @@ import AdminSystemSettings from "@/components/admin/AdminSystemSettings";
 import AdminSecuritySettings from "@/components/admin/AdminSecuritySettings";
 import AdminEmailNotifications from "@/components/admin/AdminEmailNotifications";
 import AdminBilling from "@/components/admin/AdminBilling";
+import AdminQuickstart from "@/components/admin/AdminQuickstart";
 
 const AdminDashboard = () => {
   const { user, isAdmin, signOut } = useAuth();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [lastActivity, setLastActivity] = useState(Date.now());
-  const VALID_TABS = ["overview", "users", "billing", "emails", "security", "audit", "system"];
+  const VALID_TABS = ["overview", "users", "billing", "emails", "security", "audit", "system", "quickstart"];
   const [activeTab, setActiveTab] = useState(() => {
     const t = searchParams.get("tab");
     return VALID_TABS.includes(t ?? "") ? t! : "overview";
@@ -246,7 +247,7 @@ const AdminDashboard = () => {
 
         {/* Main Content Tabs */}
         <Tabs defaultValue="overview" className="space-y-4" value={activeTab} onValueChange={handleTabChange}>
-          <TabsList className="grid grid-cols-4 sm:grid-cols-7 h-auto sm:h-10 w-full max-w-4xl">
+          <TabsList className="grid grid-cols-4 sm:grid-cols-8 h-auto sm:h-10 w-full max-w-4xl">
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="users">Users</TabsTrigger>
             <TabsTrigger value="billing">Billing</TabsTrigger>
@@ -254,6 +255,7 @@ const AdminDashboard = () => {
             <TabsTrigger value="security">Security</TabsTrigger>
             <TabsTrigger value="audit">Audit Log</TabsTrigger>
             <TabsTrigger value="system">System</TabsTrigger>
+            <TabsTrigger value="quickstart">Quickstart</TabsTrigger>
           </TabsList>
 
           <TabsContent value="overview" className="space-y-4">
@@ -366,6 +368,10 @@ const AdminDashboard = () => {
 
           <TabsContent value="system">
             <AdminSystemSettings onBackToOverview={handleBackToOverview} />
+          </TabsContent>
+
+          <TabsContent value="quickstart">
+            <AdminQuickstart />
           </TabsContent>
         </Tabs>
       </main>

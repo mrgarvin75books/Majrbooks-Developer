@@ -17,6 +17,7 @@ import {
   Workflow,
   Receipt,
   Mail,
+  Rocket,
 } from "lucide-react";
 import majrLogo from "@/assets/logo-majr-books.jpg";
 
@@ -44,6 +45,12 @@ const adminNavItems = [
       { path: "/payroll-dashboard", label: "Payroll", icon: CreditCard },
       { path: "/tax-returns", label: "Tax Forms", icon: FileText },
       { path: "/reports", label: "Reports", icon: BarChart3 },
+    ],
+  },
+  {
+    section: "Content",
+    items: [
+      { path: "/admin?tab=quickstart", label: "Quickstart Center", icon: Rocket },
     ],
   },
   {
@@ -96,7 +103,7 @@ const AdminSidebar = () => {
                 // Highlight only the link for the current tab (/admin?tab=...).
                 const current = location.pathname + location.search;
                 const isActive = item.path.includes("?")
-                  ? current === item.path
+                  ? current === item.path || current.startsWith(`${item.path}&`)
                   : location.pathname === item.path && (item.path !== "/admin" || !location.search);
                 
                 return (

@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import Layout from "@/components/Layout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { TaxRatesManager } from "@/components/TaxRatesManager";
+import { CompanyProfileForm } from "@/components/quickstart/CompanyProfileForm";
 import { PasswordSettingsCard } from "@/components/settings/PasswordSettingsCard";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -336,6 +337,18 @@ const Settings = () => {
                 </Button>
               </div>
             </form>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Books Settings</CardTitle>
+            <CardDescription>
+              Business type, fiscal year and accounting method for your own books. Reports start from these.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <CompanyProfileForm booksOnly />
           </CardContent>
         </Card>
 

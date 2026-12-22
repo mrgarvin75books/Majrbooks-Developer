@@ -117,6 +117,10 @@ import ClientDocuments from "./pages/ClientDocuments";
 import Training from "./pages/Training";
 import Messages from "./pages/Messages";
 import PaymentComplete from "./pages/billing/PaymentComplete";
+import Quickstart from "./pages/quickstart/Quickstart";
+import QuickstartGuide from "./pages/quickstart/QuickstartGuide";
+import QuickstartTutorials from "./pages/quickstart/QuickstartTutorials";
+import QuickstartHelp from "./pages/quickstart/QuickstartHelp";
 
 const queryClient = new QueryClient();
 
@@ -208,6 +212,11 @@ const App = () => (
               <Route path="/expenses" element={<Expenses />} />
               <Route path="/settings" element={<Settings />} />
               <Route path="/training" element={<Training />} />
+              <Route path="/quickstart" element={<Quickstart />} />
+              <Route path="/quickstart/guide" element={<QuickstartGuide />} />
+              <Route path="/quickstart/guide/:stepKey" element={<QuickstartGuide />} />
+              <Route path="/quickstart/tutorials" element={<QuickstartTutorials />} />
+              <Route path="/quickstart/help" element={<QuickstartHelp />} />
               <Route path="/projects" element={<Projects />} />
               <Route path="/financial-planning" element={<FinancialPlanning />} />
               <Route path="/workflow-automation" element={<WorkflowAutomation />} />
