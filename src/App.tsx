@@ -117,6 +117,7 @@ import ClientDocuments from "./pages/ClientDocuments";
 import Training from "./pages/Training";
 import Messages from "./pages/Messages";
 import PaymentComplete from "./pages/billing/PaymentComplete";
+import { QuickstartGate } from "./components/quickstart/QuickstartGate";
 import Quickstart from "./pages/quickstart/Quickstart";
 import QuickstartGuide from "./pages/quickstart/QuickstartGuide";
 import QuickstartTutorials from "./pages/quickstart/QuickstartTutorials";
@@ -141,6 +142,11 @@ const App = () => (
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/sso" element={<PartnerSso />} />
             <Route path="/billing/payment-complete" element={<PaymentComplete />} />
+
+            {/* ── Quickstart: a preview for visitors, the real one when signed in ── */}
+            <Route element={<QuickstartGate />}>
+              <Route path="/quickstart" element={<Quickstart />} />
+            </Route>
 
             {/* ── Client-only routes ── */}
             <Route element={<ClientRouteGuard requireClient />}>
@@ -212,7 +218,6 @@ const App = () => (
               <Route path="/expenses" element={<Expenses />} />
               <Route path="/settings" element={<Settings />} />
               <Route path="/training" element={<Training />} />
-              <Route path="/quickstart" element={<Quickstart />} />
               <Route path="/quickstart/guide" element={<QuickstartGuide />} />
               <Route path="/quickstart/guide/:stepKey" element={<QuickstartGuide />} />
               <Route path="/quickstart/tutorials" element={<QuickstartTutorials />} />

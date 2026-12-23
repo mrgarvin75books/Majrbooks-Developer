@@ -6,6 +6,7 @@ import { motion } from "framer-motion";
 import { Header } from "@/components/Header";
 import { ChatWidget } from "@/components/ChatWidget";
 import { ContactForm } from "@/components/ContactForm";
+import { LandingVideo } from "@/components/quickstart/LandingVideo";
 import logoImage from "@/assets/logo-majr-books-new.jpg";
 
 import {
@@ -279,6 +280,8 @@ const Index = () => {
           </div>
         </div>
       </section>
+
+      <LandingVideo />
 
       {/* Customer Reviews Section */}
       <section className="py-12 bg-card/30 overflow-hidden">

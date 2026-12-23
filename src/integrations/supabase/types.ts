@@ -4475,6 +4475,7 @@ export type Database = {
       quickstart_record_video: { Args: { p_percent: number }; Returns: boolean }
       quickstart_record_report: { Args: { p_report: string; p_business_id: string }; Returns: boolean }
       quickstart_reorder: { Args: { p_kind: string; p_ids: string[] }; Returns: undefined }
+      public_quickstart_preview: { Args: Record<string, never>; Returns: Json }
       quickstart_admin_stats: { Args: Record<string, never>; Returns: Json }
       save_company_profile: {
         Args: {

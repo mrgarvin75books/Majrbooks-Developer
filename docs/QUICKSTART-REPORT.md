@@ -11,7 +11,12 @@ first, and stops with a message if they are missing. The last result should read
 
 `quickstart_tables 4, tables_without_rls 0, quickstart_steps 6, quickstart_functions 7, open_to_signed_out 0`
 
-Until it is run, the Quickstart pages say the feature isn't available yet and
+Then run `supabase/install/2026-12-25_quickstart_public_preview.sql` the same
+way. Expected: `preview_ready true, has_video true, preview_steps 5, tables_open_to_visitors 0`.
+It lets visitors see the video before they sign up. Until it is run, the home
+page leaves the video out and `/quickstart` tells visitors the preview couldn't load.
+
+Until the first script is run, the Quickstart pages say the feature isn't available yet and
 the dashboard card stays hidden. The rest of the app is unaffected, except that
 saving Books Settings needs this update.
 
@@ -19,7 +24,7 @@ saving Books Settings needs this update.
 
 | Path | What it is |
 | --- | --- |
-| `/quickstart` | Welcome video, progress and the list of steps |
+| `/quickstart` | Signed in: welcome video, progress and the list of steps. Signed out: a public preview with the video, what is inside and the setup steps |
 | `/quickstart/guide/:stepKey` | One step (`/quickstart/guide` opens the current one) |
 | `/quickstart/tutorials` | Published videos by category |
 | `/quickstart/help` | Links to the existing help pages and support |

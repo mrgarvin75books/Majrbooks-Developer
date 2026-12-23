@@ -21,7 +21,7 @@ const AdminQuickstart = () => {
     <Card>
       <CardHeader>
         <CardTitle>Quickstart Center</CardTitle>
-        <CardDescription>What every firm sees in the Quickstart. Changes appear as soon as they are saved.</CardDescription>
+        <CardDescription>What every firm sees in the Quickstart. The welcome text, video and step summaries are also public, for visitors who have not signed up. Changes appear as soon as they are saved.</CardDescription>
       </CardHeader>
       <CardContent>
         <Tabs value={section} onValueChange={(v) => setParams({ tab: "quickstart", section: v }, { replace: true })}>

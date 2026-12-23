@@ -194,6 +194,22 @@ for (const t of ["quickstart_settings", "onboarding_steps", "quickstart_tutorial
   ok(await fails(() => as(null, () => q(`SELECT * FROM public.${t}`), "anon")) !== null, `signed-out visitors cannot read ${t}`);
 ok(await fails(() => as(null, () => q("SELECT * FROM public.quickstart_progress()"), "anon")) !== null, "signed-out visitors cannot call the functions");
 
+// The preview visitors see before signing up (20261225100000).
+const previewSql = process.env.DB_SIM_INSTALLER === "1"
+  ? readFileSync(`${repo}/supabase/install/2026-12-25_quickstart_public_preview.sql`, "utf8")
+  : mig("20261225100000_quickstart_public_preview.sql");
+await db.exec(previewSql);
+await db.exec(previewSql);
+await db.exec(`INSERT INTO public.onboarding_steps (step_key, title, checklist, is_published) VALUES ('draft-step', 'Secret draft', '[{"id":"a","label":"b"}]', false)`);
+const preview = (await as(null, () => one("SELECT public.public_quickstart_preview() AS p"), "anon")).p;
+ok(preview.video_url === "/videos/majr-books-welcome.mp4" && preview.features.length === 5 && preview.steps.length === 5,
+  "signed-out visitors get the video, what is inside and the steps", JSON.stringify(preview));
+ok(!JSON.stringify(preview).includes("Secret draft"), "the preview leaves out drafts");
+ok(!/firm-a|firm-b|Firm A|user_id|firm_id|completed/.test(JSON.stringify(preview)), "the preview holds no account data");
+for (const t of ["quickstart_settings", "onboarding_steps", "quickstart_tutorials", "onboarding_progress"])
+  ok(await fails(() => as(null, () => q(`SELECT * FROM public.${t}`), "anon")) !== null, `after the preview update visitors still cannot read ${t}`);
+await db.exec("DELETE FROM public.onboarding_steps WHERE step_key = 'draft-step'");
+
 // Leaving the firm: the old firm's rows are out of reach, a fresh start applies.
 await db.exec(`UPDATE public.team_members SET is_active = false WHERE user_id = '${AC}'`);
 ok((await as(AC, () => q("SELECT * FROM public.onboarding_progress"))).length === 0, "after leaving a firm its onboarding rows are out of reach");
