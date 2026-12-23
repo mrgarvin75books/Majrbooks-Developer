@@ -19,6 +19,7 @@ import {
   UsersRound,
   FolderOpen,
   Inbox,
+  Rocket,
 } from "lucide-react";
 
 /**
@@ -160,6 +161,21 @@ export const businessNav: NavSection[] = [
 ];
 
 export const practiceNav: NavSection[] = [
+  {
+    id: "get-started",
+    title: "Get started",
+    items: [
+      {
+        id: "quickstart", label: "Quickstart", path: "/quickstart", icon: Rocket,
+        children: [
+          { label: "Quickstart", path: "/quickstart" },
+          { label: "Getting Started", path: "/quickstart/guide" },
+          { label: "Video Tutorials", path: "/quickstart/tutorials" },
+          { label: "Help Center", path: "/quickstart/help" },
+        ],
+      },
+    ],
+  },
   {
     id: "home",
     items: [{ id: "practice-home", label: "Practice home", path: "/dashboard", icon: LayoutDashboard }],

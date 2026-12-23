@@ -8,6 +8,7 @@ import {
   EmptyBooks, ExportMenu, ReportControls, ReportError, ReportHeading, ReportPage, ReportSkeleton, ReportTable, SummaryTile,
 } from "@/components/reports/ReportShell";
 import { glLink, periodText, useBasisNotes, useReportSetup, useStableMeta } from "@/components/reports/useReport";
+import { useRecordReportView } from "@/hooks/useQuickstart";
 
 /** Profit and Loss from the ledger (report_profit_loss), with comparisons and cash/accrual basis. */
 const ProfitAndLoss = () => {
@@ -36,6 +37,7 @@ const ProfitAndLoss = () => {
     return { ...d, notes: notes ?? [] };
   }, [report.data, columns, notes]);
   const meta = useStableMeta(ctx, periodText("period", filters.from, filters.to), basis, report.data);
+  useRecordReportView("profit_and_loss", businessId, !!report.data);
 
   return (
     <ReportPage

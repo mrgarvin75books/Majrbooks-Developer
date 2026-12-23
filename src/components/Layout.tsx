@@ -59,6 +59,7 @@ import {
   Layers,
   Inbox,
   Landmark,
+  Rocket,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import majrLogo from "@/assets/logo-majr-books.jpg";
@@ -509,6 +510,24 @@ const Layout = ({ children }: LayoutProps) => {
 
   // ─── Grouped practice navigation ──────────────────────────────────────────
   const navSections: NavSection[] = [
+    {
+      id: "quickstart-section",
+      title: "Get started",
+      items: [
+        {
+          id: "quickstart-nav",
+          path: "/quickstart",
+          label: "Quickstart",
+          icon: Rocket,
+          subItems: [
+            { path: "/quickstart", label: "Quickstart" },
+            { path: "/quickstart/guide", label: "Getting Started" },
+            { path: "/quickstart/tutorials", label: "Video Tutorials" },
+            { path: "/quickstart/help", label: "Help Center" },
+          ],
+        },
+      ],
+    },
     {
       id: "clients-section",
       title: "Clients",
@@ -1114,7 +1133,7 @@ const Layout = ({ children }: LayoutProps) => {
       )}
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col min-h-screen">
+      <div className="flex-1 min-w-0 flex flex-col min-h-screen">
         {/* Top Header */}
         <header className="border-b border-border/50 bg-card/50 backdrop-blur-sm sticky top-0 z-30">
           <div className="px-6 py-4 flex items-center justify-between">

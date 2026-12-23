@@ -340,6 +340,7 @@ export type Database = {
           accounting_method: string
           archived_at: string | null
           books_start_date: string | null
+          business_type: string | null
           client_id: string | null
           created_at: string
           currency: string
@@ -356,6 +357,7 @@ export type Database = {
           accounting_method?: string
           archived_at?: string | null
           books_start_date?: string | null
+          business_type?: string | null
           client_id?: string | null
           created_at?: string
           currency?: string
@@ -372,6 +374,7 @@ export type Database = {
           accounting_method?: string
           archived_at?: string | null
           books_start_date?: string | null
+          business_type?: string | null
           client_id?: string | null
           created_at?: string
           currency?: string
@@ -383,6 +386,177 @@ export type Database = {
           name?: string
           owner_user_id?: string
           updated_at?: string
+        }
+        Relationships: []
+      }
+      quickstart_settings: {
+        Row: {
+          id: boolean
+          updated_at: string
+          video_description: string
+          video_thumbnail_url: string | null
+          video_title: string
+          video_url: string | null
+          welcome_heading: string
+          welcome_intro: string
+        }
+        Insert: {
+          id?: boolean
+          updated_at?: string
+          video_description?: string
+          video_thumbnail_url?: string | null
+          video_title: string
+          video_url?: string | null
+          welcome_heading: string
+          welcome_intro?: string
+        }
+        Update: {
+          id?: boolean
+          updated_at?: string
+          video_description?: string
+          video_thumbnail_url?: string | null
+          video_title?: string
+          video_url?: string | null
+          welcome_heading?: string
+          welcome_intro?: string
+        }
+        Relationships: []
+      }
+      onboarding_steps: {
+        Row: {
+          action_label: string | null
+          action_path: string | null
+          body: string
+          checklist: Json
+          completion_hint: string
+          completion_rule: string
+          created_at: string
+          display_order: number
+          id: string
+          instructions: Json
+          is_builtin: boolean
+          is_published: boolean
+          step_key: string
+          summary: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          action_label?: string | null
+          action_path?: string | null
+          body?: string
+          checklist?: Json
+          completion_hint?: string
+          completion_rule?: string
+          created_at?: string
+          display_order?: number
+          id?: string
+          instructions?: Json
+          is_builtin?: boolean
+          is_published?: boolean
+          step_key: string
+          summary?: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          action_label?: string | null
+          action_path?: string | null
+          body?: string
+          checklist?: Json
+          completion_hint?: string
+          completion_rule?: string
+          created_at?: string
+          display_order?: number
+          id?: string
+          instructions?: Json
+          is_builtin?: boolean
+          is_published?: boolean
+          step_key?: string
+          summary?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      quickstart_tutorials: {
+        Row: {
+          category: string
+          created_at: string
+          description: string
+          display_order: number
+          duration_seconds: number | null
+          id: string
+          is_published: boolean
+          thumbnail_url: string | null
+          title: string
+          updated_at: string
+          video_url: string
+        }
+        Insert: {
+          category: string
+          created_at?: string
+          description?: string
+          display_order?: number
+          duration_seconds?: number | null
+          id?: string
+          is_published?: boolean
+          thumbnail_url?: string | null
+          title: string
+          updated_at?: string
+          video_url: string
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          description?: string
+          display_order?: number
+          duration_seconds?: number | null
+          id?: string
+          is_published?: boolean
+          thumbnail_url?: string | null
+          title?: string
+          updated_at?: string
+          video_url?: string
+        }
+        Relationships: []
+      }
+      onboarding_progress: {
+        Row: {
+          checked_items: string[]
+          completed_at: string | null
+          completed_via: string | null
+          created_at: string
+          firm_id: string
+          id: string
+          step_id: string
+          updated_at: string
+          user_id: string
+          video_percent: number
+        }
+        Insert: {
+          checked_items?: string[]
+          completed_at?: string | null
+          completed_via?: string | null
+          created_at?: string
+          firm_id: string
+          id?: string
+          step_id: string
+          updated_at?: string
+          user_id: string
+          video_percent?: number
+        }
+        Update: {
+          checked_items?: string[]
+          completed_at?: string | null
+          completed_via?: string | null
+          created_at?: string
+          firm_id?: string
+          id?: string
+          step_id?: string
+          updated_at?: string
+          user_id?: string
+          video_percent?: number
         }
         Relationships: []
       }
@@ -4290,6 +4464,26 @@ export type Database = {
       }
     }
     Functions: {
+      quickstart_progress: {
+        Args: Record<string, never>
+        Returns: {
+          step_id: string; checked_items: string[]; video_percent: number
+          completed_at: string | null; completed_via: string | null
+        }[]
+      }
+      quickstart_check_item: { Args: { p_step_id: string; p_item_id: string; p_checked: boolean }; Returns: boolean }
+      quickstart_record_video: { Args: { p_percent: number }; Returns: boolean }
+      quickstart_record_report: { Args: { p_report: string; p_business_id: string }; Returns: boolean }
+      quickstart_reorder: { Args: { p_kind: string; p_ids: string[] }; Returns: undefined }
+      quickstart_admin_stats: { Args: Record<string, never>; Returns: Json }
+      save_company_profile: {
+        Args: {
+          p_business_name?: string | null; p_address?: string | null; p_city?: string | null; p_state?: string | null
+          p_zip?: string | null; p_phone?: string | null; p_ein?: string | null; p_business_type?: string | null
+          p_fiscal_year_start_month?: number | null; p_accounting_method?: string | null
+        }
+        Returns: undefined
+      }
       save_invoice: {
         Args: { p_invoice_id: string | null; p_invoice: Json; p_lines: Json }
         Returns: string
