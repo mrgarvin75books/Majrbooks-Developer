@@ -749,9 +749,10 @@ const Auth = () => {
             </Link>
           </div>
           <CardDescription className="text-base">Smart Bookkeeping Made Simple</CardDescription>
+          <Link to="/quickstart" className="text-sm font-medium text-primary hover:underline">New here? See what's inside first</Link>
         </CardHeader>
         <CardContent>
-          <Tabs defaultValue="login" className="w-full">
+          <Tabs defaultValue={searchParams.get("tab") === "signup" ? "signup" : "login"} className="w-full">
             <TabsList className="grid w-full grid-cols-2">
               <TabsTrigger value="login">Login</TabsTrigger>
               <TabsTrigger value="signup">Sign Up</TabsTrigger>

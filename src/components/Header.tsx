@@ -138,6 +138,12 @@ export const Header = ({ navigate }: HeaderProps) => {
                 </NavigationMenuItem>
 
                 <NavigationMenuItem>
+                  <a href="/quickstart" className="text-sm font-medium hover:text-primary transition-colors">
+                    See Inside
+                  </a>
+                </NavigationMenuItem>
+
+                <NavigationMenuItem>
                   <a href="#pricing" className="text-sm font-medium hover:text-primary transition-colors">
                     Pricing
                   </a>
