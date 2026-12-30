@@ -11,7 +11,6 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { BankLinkingFlow, LinkedBankAccount } from "@/components/BankLinkingFlow";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
@@ -80,6 +79,18 @@ import { TransactionSettingsDialog } from "@/components/bank-transactions/Transa
 import { ConnectAppDialog, appConfigs } from "@/components/bank-transactions/ConnectAppDialog";
 import { ImportTransactionsDialog } from "@/components/bank-transactions/ImportTransactionsDialog";
 
+/** A row of client_bank_accounts. New rows will come from bank connections. */
+interface LinkedBankAccount {
+  id: string;
+  institution_name: string;
+  account_name: string;
+  account_type: string;
+  account_number_last4: string;
+  balance: number;
+  status: string;
+  last_synced: string;
+}
+
 interface Transaction {
   id: string;
   type: string;
@@ -146,7 +157,6 @@ const BankTransactions = () => {
   const [typeFilter, setTypeFilter] = useState("all");
   const [statusTab, setStatusTab] = useState("review");
   const [selectedAccount, setSelectedAccount] = useState("checking");
-  const [showBankLinking, setShowBankLinking] = useState(false);
   const [linkedBankAccounts, setLinkedBankAccounts] = useState<LinkedBankAccount[]>([]);
   
   // Reconcile form state
@@ -286,13 +296,6 @@ const BankTransactions = () => {
       if (data) setLinkedBankAccounts(data as LinkedBankAccount[]);
     } catch (error) {
       console.error("Error fetching linked bank accounts:", error);
-    }
-  };
-
-  const handleBankLinkingSuccess = (accounts: LinkedBankAccount[]) => {
-    setLinkedBankAccounts(prev => [...accounts, ...prev]);
-    if (accounts.length > 0) {
-      setSelectedAccount(accounts[0].id);
     }
   };
 
@@ -996,8 +999,6 @@ const BankTransactions = () => {
 
   return (
     <Layout>
-      <BankLinkingFlow open={showBankLinking} onOpenChange={setShowBankLinking} onSuccess={handleBankLinkingSuccess} />
-      
       {/* Import Transactions Dialog */}
       <ImportTransactionsDialog
         open={showImportDialog}
@@ -1482,10 +1483,6 @@ const BankTransactions = () => {
                 >
                   Try new banking page
                 </Button>
-                <Button variant="outline" onClick={() => setShowBankLinking(true)}>
-                  <LinkIcon className="h-4 w-4 mr-2" />
-                  Link account
-                </Button>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button variant="outline" size="icon">
@@ -1515,7 +1512,7 @@ const BankTransactions = () => {
               const accountBalance = currentAccount ? currentAccount.balance : balance;
               const lastSynced = currentAccount?.last_synced 
                 ? `Updated ${format(new Date(currentAccount.last_synced), "PPp")}`
-                : "Updated 23 hours ago";
+                : "From your recorded transactions";
               
               return (
                 <Card className="bg-[#0077C8] text-white p-6">

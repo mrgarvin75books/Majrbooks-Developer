@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import {
+  Activity,
   ArrowLeftRight,
   BarChart3,
   BookOpen,
@@ -54,6 +55,8 @@ export interface NavContext {
   isOwner: boolean;
   isStaff: boolean;
   canKeepBooks: boolean;
+  /** False for staff without the Financial Intelligence permission. */
+  canViewInsights?: boolean;
 }
 
 const ownerOrAdmin = (c: NavContext) => c.isAdmin || c.isOwner;
@@ -256,6 +259,23 @@ export const practiceNav: NavSection[] = [
           { label: "Journal report", path: "/journal-entry-report" },
           { label: "Income by client", path: "/revenue-by-client" },
           { label: "Sales tax", path: "/sales-tax-summary" },
+        ],
+      },
+    ],
+  },
+  {
+    id: "financial-intelligence",
+    title: "Financial Intelligence",
+    items: [
+      {
+        id: "financial-intelligence", label: "Financial Intelligence", path: "/financial-intelligence", icon: Activity,
+        module: "financial-intelligence", show: (c) => c.canViewInsights !== false,
+        children: [
+          { label: "Overview", path: "/financial-intelligence" },
+          { label: "Alerts and recommendations", path: "/financial-intelligence/alerts" },
+          { label: "Cash flow intelligence", path: "/financial-intelligence/cash-flow" },
+          { label: "Expense analysis", path: "/financial-intelligence/expenses" },
+          { label: "Financial health", path: "/financial-intelligence/health" },
         ],
       },
     ],

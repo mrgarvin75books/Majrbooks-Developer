@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Runs every in-memory database check in this folder (PGlite, no Docker).
- *   npm i --no-save @electric-sql/pglite
+ *   npm ci
  *   npm run test:db-sim
  */
 import { readdirSync } from "node:fs";

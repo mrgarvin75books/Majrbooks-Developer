@@ -51,6 +51,17 @@ All colors MUST be HSL.
     --warning: 38 92% 45%;
     --warning-foreground: 0 0% 100%;
 
+    /* Financial Intelligence. Lime is only ever used on navy; money in and
+       out are one validated pair (color-blind safe on this background). */
+    --brand-lime: 82 85% 55%;
+    --silver: 215 14% 80%;
+    --chart-money-in: 88 79% 35%;
+    --chart-money-out: 224 76% 48%;
+    --status-good: 142 64% 30%;
+    --status-attention: 45 93% 47%;
+    --status-warning: 25 95% 48%;
+    --status-critical: 0 72% 46%;
+
     --chart-1: 130 50% 35%;
     --chart-2: 87 48% 52%;
     --chart-3: 0 72% 51%;
@@ -102,6 +113,12 @@ All colors MUST be HSL.
     --success-foreground: 0 0% 100%;
 
     --destructive: 0 72% 55%;
+
+    --silver: 214 25% 45%;
+    --chart-money-in: 86 72% 40%;
+    --chart-money-out: 220 91% 64%;
+    --status-good: 142 55% 48%;
+    --status-critical: 0 78% 62%;
     --destructive-foreground: 0 0% 100%;
 
     --border: 214 60% 28%;

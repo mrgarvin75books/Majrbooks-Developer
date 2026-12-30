@@ -14,6 +14,91 @@ export type Database = {
   }
   public: {
     Tables: {
+      fi_findings: {
+        Row: {
+          id: string
+          business_id: string
+          client_id: string | null
+          check_key: string
+          dedupe_key: string
+          period: string | null
+          category: string
+          severity: string
+          title: string
+          what_detected: string
+          why_it_matters: string
+          possible_impact: string
+          staff_action: string
+          facts: Json
+          measure: number
+          status: string
+          assigned_to: string | null
+          reviewed_by: string | null
+          reviewed_at: string | null
+          closed_by: string | null
+          closed_at: string | null
+          closed_reason: string | null
+          first_detected_at: string
+          last_detected_at: string
+          cleared_at: string | null
+          last_run_id: string | null
+        }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
+      fi_finding_evidence: {
+        Row: {
+          id: string
+          finding_id: string
+          business_id: string
+          kind: string
+          entry_id: string | null
+          bank_line_id: string | null
+          account_id: string | null
+          label: string
+          item_date: string | null
+          amount: number | null
+          sort: number
+        }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
+      fi_finding_events: {
+        Row: {
+          id: string
+          finding_id: string
+          business_id: string
+          actor: string | null
+          kind: string
+          from_value: string | null
+          to_value: string | null
+          note: string | null
+          created_at: string
+        }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
+      fi_recommendations: {
+        Row: {
+          id: string
+          finding_id: string
+          business_id: string
+          body: string
+          status: string
+          source: string
+          edited: boolean
+          decided_by: string | null
+          decided_at: string | null
+          decision_reason: string | null
+          created_at: string
+        }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       alerts: {
         Row: {
           alert_type: string
@@ -1199,6 +1284,7 @@ export type Database = {
           lead_accountant: string | null
           notes: string | null
           phone: string | null
+          portal_user_id: string | null
           service_type: string | null
           status: string
           tax_id: string | null
@@ -1221,6 +1307,7 @@ export type Database = {
           lead_accountant?: string | null
           notes?: string | null
           phone?: string | null
+          portal_user_id?: string | null
           service_type?: string | null
           status?: string
           tax_id?: string | null
@@ -1243,6 +1330,7 @@ export type Database = {
           lead_accountant?: string | null
           notes?: string | null
           phone?: string | null
+          portal_user_id?: string | null
           service_type?: string | null
           status?: string
           tax_id?: string | null
@@ -4464,6 +4552,39 @@ export type Database = {
       }
     }
     Functions: {
+      fi_overview: { Args: { p_business_id: string }; Returns: Json }
+      fi_portfolio: {
+        Args: Record<string, never>
+        Returns: {
+          business_id: string; client_id: string | null; name: string; kind: string; role: string; last_run_at: string | null
+          run_status: string | null; completeness: Json | null; metrics: Json | null; open_count: number; worst: string | null
+          critical_count: number; high_count: number; drafts: number
+        }[]
+      }
+      fi_run_analysis: { Args: { p_business_id: string }; Returns: string }
+      fi_monthly: {
+        Args: { p_business_id: string; p_from: string; p_to: string }
+        Returns: {
+          month: string; revenue: number; expenses: number; net_profit: number; cash_in: number; cash_out: number
+          operating_cash: number; investing_cash: number; financing_cash: number; cash_end: number
+        }[]
+      }
+      fi_expenses: {
+        Args: { p_business_id: string; p_from: string; p_to: string }
+        Returns: { month: string; account_id: string; account_name: string; section: string; amount: number }[]
+      }
+      fi_payees: {
+        Args: { p_business_id: string; p_from: string; p_to: string }
+        Returns: { payee: string; payments: number; months: number; total: number; last_date: string }[]
+      }
+      fi_assignees: { Args: { p_business_id: string }; Returns: { user_id: string; name: string }[] }
+      fi_set_status: { Args: { p_finding_id: string; p_status: string; p_note?: string }; Returns: undefined }
+      fi_mark_reviewed: { Args: { p_finding_id: string }; Returns: undefined }
+      fi_assign: { Args: { p_finding_id: string; p_user_id: string | null }; Returns: undefined }
+      fi_add_note: { Args: { p_finding_id: string; p_note: string }; Returns: undefined }
+      fi_decide_recommendation: { Args: { p_recommendation_id: string; p_decision: string; p_body?: string; p_reason?: string }; Returns: undefined }
+      fi_get_settings: { Args: { p_business_id: string }; Returns: Json }
+      fi_save_settings: { Args: { p_business_id: string; p_scope: string; p_settings: Json }; Returns: undefined }
       quickstart_progress: {
         Args: Record<string, never>
         Returns: {
