@@ -85,3 +85,14 @@ verify_jwt = false
 
 [functions.partner-client-status]
 verify_jwt = false
+
+# Bank connections (Plaid). The webhook and the nightly catch-up are called
+# without a sign-in; they check Plaid's signature and the cron secret.
+[functions.bank-connections]
+verify_jwt = true
+
+[functions.plaid-webhook]
+verify_jwt = false
+
+[functions.bank-sync-due]
+verify_jwt = false

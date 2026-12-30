@@ -4553,6 +4553,14 @@ export type Database = {
       }
     }
     Functions: {
+      my_bank_connections: { Args: Record<PropertyKey, never>; Returns: Json }
+      bank_feed_on: { Args: Record<PropertyKey, never>; Returns: boolean }
+      bank_give_consent: { Args: { p_connection_id: string; p_version: string }; Returns: undefined }
+      bank_decline: { Args: { p_connection_id: string }; Returns: undefined }
+      bank_request: { Args: { p_business_id: string; p_days?: number; p_message?: string }; Returns: string }
+      bank_connections_list: { Args: { p_business_id: string }; Returns: Json }
+      bank_match_account: { Args: { p_account_id: string; p_ledger_account_id: string | null; p_from?: string }; Returns: number }
+      bank_review: { Args: { p_ids: string[]; p_action: string }; Returns: number }
       arap_list: { Args: { p_business_id: string; p_kind: string; p_closed?: boolean }; Returns: Json }
       arap_document: { Args: { p_document_id: string }; Returns: Json }
       arap_save: {

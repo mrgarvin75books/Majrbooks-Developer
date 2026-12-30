@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { ChatWidget } from "@/components/ChatWidget";
+import { useMyBanks } from "@/hooks/useBankConnections";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import {
@@ -16,6 +17,7 @@ import {
   Menu,
   X,
   Building2,
+  Landmark,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -29,6 +31,7 @@ const NAV_ITEMS = [
   { path: "/client-portal", label: "Home", icon: LayoutDashboard },
   { path: "/client-invoices", label: "My Invoices", icon: FileText },
   { path: "/client-documents", label: "Documents", icon: FolderOpen },
+  { path: "/client-banks", label: "Bank connections", icon: Landmark },
   { path: "/client-support", label: "Support", icon: HelpCircle },
   { path: "/client-settings", label: "Settings", icon: Settings },
 ];
@@ -44,6 +47,9 @@ const ClientLayout = ({ children, preview }: Props) => {
   const realNavigate = useNavigate();
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+  // Appears once the firm has asked for a bank connection.
+  const { data: banks } = useMyBanks(!preview);
+  const navItems = NAV_ITEMS.filter((i) => i.path !== "/client-banks" || !!banks?.length);
 
   // In preview mode, client-only pages would redirect staff away, so links are inert.
   const navigate = (path: string) => {
@@ -104,7 +110,7 @@ const ClientLayout = ({ children, preview }: Props) => {
 
             {/* Desktop Nav */}
             <nav className="hidden md:flex items-center gap-1">
-              {NAV_ITEMS.map((item) => {
+              {navItems.map((item) => {
                 const active = activePath === item.path;
                 return (
                   <button
@@ -173,7 +179,7 @@ const ClientLayout = ({ children, preview }: Props) => {
         {/* Mobile Nav */}
         {mobileOpen && (
           <div className="md:hidden border-t border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 px-4 py-3 space-y-1">
-            {NAV_ITEMS.map((item) => {
+            {navItems.map((item) => {
               const active = activePath === item.path;
               return (
                 <button

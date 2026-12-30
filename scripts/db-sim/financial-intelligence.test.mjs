@@ -8,7 +8,7 @@
  * Two firms, staff in every role and a portal client. One client's books
  * (Alpha) have seven months of activity; every expected figure is worked out
  * by hand in the comments. DB_SIM_INSTALLER=1 tests the installer file;
- * DB_SIM_NEXT=1 also installs client receivables and payables, which replaces
+ * DB_SIM_NEXT=1 also installs the later phases, which replace
  * parts of the engine, and expects the same results.
  */
 import { PGlite } from "@electric-sql/pglite";
@@ -87,6 +87,8 @@ ok((await one(`SELECT can_edit FROM public.module_access WHERE module_name = 'fi
 if (process.env.DB_SIM_NEXT === "1") {
   await db.exec(`CREATE TABLE IF NOT EXISTS public.bills (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), user_id UUID, vendor_name TEXT, bill_number TEXT, amount NUMERIC, due_date DATE, status TEXT)`);
   await db.exec(mig("20261231100000_client_receivables_payables.sql"));
+  await db.exec(`ALTER TABLE public.clients ADD COLUMN IF NOT EXISTS portal_user_id UUID`);
+  await db.exec(mig("20270101100000_bank_connections.sql"));
 }
 const mk = async (owner, client) => (await as(owner, () => one(`SELECT public.ensure_client_books('${client}') AS id`))).id;
 const B1 = await mk(O, C1), B2 = await mk(O, C2), B3 = await mk(O, C3), B9 = await mk(X, C9);
