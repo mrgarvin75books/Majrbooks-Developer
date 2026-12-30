@@ -2,7 +2,7 @@
 
 2026-12-30 · branch `claude/hopeful-gauss-9ux2t0` · plan: [FINANCIAL-INTELLIGENCE-AUDIT-AND-PLAN.md](FINANCIAL-INTELLIGENCE-AUDIT-AND-PLAN.md)
 
-Nothing here has been installed or run on production.
+The three database files were run on production on 2026-12-30 and their checks matched. The pages go live when the branch is merged.
 
 ## To put it live
 
@@ -82,5 +82,5 @@ Not run: pgTAP and Deno tests, a test on a real Supabase project, and the nightl
 
 - **Next: client receivables and payables**, so overdue invoices and upcoming bills can be tracked for a client's business. Until then client books show "Not recorded" unless a receivable or payable balance was posted.
 - Then Plaid sandbox, transaction risk checks, AI explanations, and reports with the client view. Requesting documents from a client and client-friendly reports come with that last one.
-- To confirm: which plans include the module (built for trial, Professional and Enterprise), and the alert settings.
+- Decided: the module is in the trial, Professional and Enterprise plans, not Starter. The default alert settings stay as they are, to be reviewed after a few weeks of real alerts.
 - Noticed, not changed: admin settings still have simulated payroll and other integration connections.

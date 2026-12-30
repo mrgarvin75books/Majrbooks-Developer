@@ -252,7 +252,7 @@ The Financing Readiness Report will state that it is not a lender's decision or 
 | 2 | Is there, or can there be, a separate staging Supabase project? | **Yes, before phase 2.** Plaid sandbox data must not go into production. Phases 0 and 1 can be tested in memory, as earlier work was |
 | 3 | Should accountants see all firm clients (today's rule) or only assigned ones, as your brief says? | **Decided: keep today's rule.** Accountants see all of the firm's clients, employees only assigned ones |
 | 4 | Which AI provider may receive client financial facts? | **Anthropic**, already in use here. Check its data terms first |
-| 5 | Which subscription plans include this? | Built as **Professional and Enterprise**, plus the trial. Not confirmed yet |
+| 5 | Which subscription plans include this? | **Decided: Professional and Enterprise**, plus the trial. Not Starter |
 | 6 | Does phase 6 come before or after bank connections? | **Decided: before.** See the order in §7 |
 
 For your attorney, before real accounts are connected: consent wording, data retention after a client disconnects, and safeguards that apply to tax and accounting firms holding client financial data.
