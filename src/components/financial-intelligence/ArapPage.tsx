@@ -114,7 +114,7 @@ export function ArapPage({ kind }: { kind: ArapKind }) {
             <CardHeader><CardTitle className="text-base">{isAr ? "Invoices" : "Bills"}</CardTitle>
               <CardDescription>{list.firm ? `These come from your firm's own ${isAr ? "Invoices" : "Expenses"} page.` : "Tracked next to the books, not posted to them."}
                 {!list.firm && ledger !== 0 && <> The general ledger shows {formatMoney(ledger)} in {isAr ? "Accounts Receivable" : "Accounts Payable"}, which is kept separately.</>}</CardDescription></CardHeader>
-            <CardContent className="overflow-x-auto">
+            <CardContent className="overflow-x-auto px-3 sm:px-6 max-sm:[&_td]:px-2 max-sm:[&_th]:px-2">
               {rows.length === 0 ? <p className="py-4 text-sm text-muted-foreground">{q.isFetching ? "Loading…" : "Nothing matches."}</p> : (
                 <Table>
                   <TableHeader><TableRow><TableHead>{isAr ? "Customer" : "Vendor"}</TableHead><TableHead className="hidden sm:table-cell">Number</TableHead><TableHead className="hidden sm:table-cell">Due</TableHead><TableHead>Status</TableHead><TableHead className="hidden text-right sm:table-cell">Amount</TableHead><TableHead className="text-right">Open</TableHead></TableRow></TableHeader>
@@ -137,7 +137,7 @@ export function ArapPage({ kind }: { kind: ArapKind }) {
           {list.parties.length > 0 && (
             <Card>
               <CardHeader><CardTitle className="text-base">{isAr ? "By customer" : "By vendor"}</CardTitle><CardDescription>Days late is the average for {w.docs} paid in the last 12 months, when the payment day is known.</CardDescription></CardHeader>
-              <CardContent className="overflow-x-auto"><Table>
+              <CardContent className="overflow-x-auto px-3 sm:px-6 max-sm:[&_td]:px-2 max-sm:[&_th]:px-2"><Table>
                 <TableHeader><TableRow><TableHead>{isAr ? "Customer" : "Vendor"}</TableHead><TableHead className="text-right">Open</TableHead><TableHead className="text-right">Past due</TableHead><TableHead className="text-right">Days late</TableHead></TableRow></TableHeader>
                 <TableBody>{list.parties.slice(0, 25).map((p) => (
                   <TableRow key={p.party}><TableCell>{p.party}</TableCell><TableCell className="text-right tabular-nums">{formatMoney(toCents(p.open))}</TableCell><TableCell className="text-right tabular-nums">{formatMoney(toCents(p.overdue))}</TableCell>
