@@ -82,6 +82,29 @@ export type Database = {
         Update: never
         Relationships: []
       }
+      fi_insights: {
+        Row: {
+          id: string
+          business_id: string
+          run_id: string
+          position: number
+          title: string
+          explanation: string
+          next_step: string
+          client_text: string | null
+          figures: Json
+          finding_ids: string[]
+          status: string
+          edited: boolean
+          decided_by: string | null
+          decided_at: string | null
+          decision_reason: string | null
+          created_at: string
+        }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       fi_recommendations: {
         Row: {
           id: string
@@ -4602,6 +4625,10 @@ export type Database = {
       fi_assign: { Args: { p_finding_id: string; p_user_id: string | null }; Returns: undefined }
       fi_add_note: { Args: { p_finding_id: string; p_note: string }; Returns: undefined }
       fi_decide_recommendation: { Args: { p_recommendation_id: string; p_decision: string; p_body?: string; p_reason?: string }; Returns: undefined }
+      fi_ai_on: { Args: Record<string, never>; Returns: boolean }
+      fi_ai_status: { Args: { p_business_id: string }; Returns: Json }
+      fi_ai_save: { Args: { p_business_id: string; p_enabled: boolean; p_monthly_limit: number }; Returns: undefined }
+      fi_decide_insight: { Args: { p_insight_id: string; p_decision: string; p_client_text?: string; p_reason?: string }; Returns: undefined }
       fi_get_settings: { Args: { p_business_id: string }; Returns: Json }
       fi_save_settings: { Args: { p_business_id: string; p_scope: string; p_settings: Json }; Returns: undefined }
       quickstart_progress: {

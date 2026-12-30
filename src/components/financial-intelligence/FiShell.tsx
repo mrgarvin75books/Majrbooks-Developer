@@ -9,6 +9,7 @@ import { usePermissions } from "@/hooks/usePermissions";
 import { useAuth } from "@/contexts/AuthContext";
 import { useFiAction, isNotInstalled } from "@/hooks/useFinancialIntelligence";
 import { useBankFeedOn } from "@/hooks/useBankConnections";
+import { useAiOn } from "@/hooks/useAiInsights";
 import { ledgerErrorMessage } from "@/hooks/useCurrentBusiness";
 import { supabase } from "@/integrations/supabase/client";
 import { formatIsoDate } from "@/lib/reportPeriods";
@@ -28,6 +29,9 @@ const TABS = [
 ] as const;
 /** Shown only where bank connections are switched on. */
 const BANK_TAB = ["/financial-intelligence/banks", "Bank connections"] as const;
+
+/** Shown only where AI insights are switched on. */
+const AI_TAB = ["/financial-intelligence/insights", "AI insights"] as const;
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
 
@@ -53,6 +57,7 @@ export function FiShell({ title, description, children, filters, businessId, ove
   const allowed = !isStaff || hasModuleAccess("financial_intelligence");
   const run = overview?.run;
   const banksOn = useBankFeedOn();
+  const aiOn = useAiOn();
 
   return (
     <Layout>
@@ -67,7 +72,7 @@ export function FiShell({ title, description, children, filters, businessId, ove
             {showPicker && allowed && <BooksPicker className="[&>span]:text-white/75 [&_button]:bg-white [&_button]:text-slate-900 max-w-full [&_button]:max-w-[70vw]" />}
           </div>
           <nav aria-label="Financial Intelligence pages" className="flex overflow-x-auto border-t border-white/15 px-3 sm:px-4">
-            {[...TABS, ...(banksOn ? [BANK_TAB] : [])].map(([path, label]) => (
+            {[...TABS, ...(aiOn ? [AI_TAB] : []), ...(banksOn ? [BANK_TAB] : [])].map(([path, label]) => (
               <Link key={path} to={path} aria-current={pathname === path ? "page" : undefined}
                 className={cn("whitespace-nowrap border-b-2 px-3 py-3 text-sm transition-colors",
                   pathname === path ? "font-semibold text-white" : "border-transparent text-white/70 hover:text-white")}
