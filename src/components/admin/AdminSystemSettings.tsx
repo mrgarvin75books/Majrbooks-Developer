@@ -57,7 +57,6 @@ import { useToast } from "@/hooks/use-toast";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { SUBSCRIPTION_TIERS } from "@/lib/subscriptionTiers";
-import { BankLinkingFlow } from "@/components/BankLinkingFlow";
 import { useAuth } from "@/contexts/AuthContext";
 
 interface Integration {
@@ -89,18 +88,6 @@ const defaultIntegrations: Integration[] = [
     configFields: [
       { key: "from_email", label: "From Email", placeholder: "noreply@yourdomain.com", type: "email" },
       { key: "from_name", label: "From Name", placeholder: "Your Company" },
-    ],
-  },
-  {
-    id: "bank",
-    name: "Bank Feeds",
-    description: "Automatic bank transaction imports",
-    icon: Database,
-    status: "not_configured",
-    configFields: [
-      { key: "provider", label: "Provider", placeholder: "Select provider (Plaid, Yodlee, etc.)" },
-      { key: "client_id", label: "Client ID", placeholder: "Your client ID" },
-      { key: "secret", label: "Secret Key", placeholder: "Your secret key", type: "password" },
     ],
   },
   {
@@ -141,9 +128,6 @@ const AdminSystemSettings = ({ onBackToOverview }: AdminSystemSettingsProps) => 
   const [integrationFormData, setIntegrationFormData] = useState<Record<string, string>>({});
   const [connectingIntegration, setConnectingIntegration] = useState(false);
 
-  // Bank linking flow state
-  const [bankLinkingOpen, setBankLinkingOpen] = useState(false);
-  
   // Payroll provider state
   const [payrollDialogOpen, setPayrollDialogOpen] = useState(false);
   const [payrollProvider, setPayrollProvider] = useState("");
@@ -204,12 +188,6 @@ const AdminSystemSettings = ({ onBackToOverview }: AdminSystemSettingsProps) => 
   };
 
   const handleOpenIntegrationDialog = (integration: Integration) => {
-    // Handle Bank Feeds specially - open bank linking flow
-    if (integration.id === "bank") {
-      setBankLinkingOpen(true);
-      return;
-    }
-    
     // Handle Payroll Provider specially - open payroll dialog
     if (integration.id === "payroll") {
       setPayrollDialogOpen(true);
@@ -244,21 +222,6 @@ const AdminSystemSettings = ({ onBackToOverview }: AdminSystemSettingsProps) => 
     toast({
       title: "Integration Connected",
       description: `${selectedIntegration.name} has been successfully connected.`,
-    });
-  };
-
-  const handleBankLinkingSuccess = () => {
-    setIntegrations((prev) =>
-      prev.map((int) =>
-        int.id === "bank"
-          ? { ...int, status: "connected" as const }
-          : int
-      )
-    );
-    setBankLinkingOpen(false);
-    toast({
-      title: "Bank Connected",
-      description: "Your bank account has been successfully linked.",
     });
   };
 
@@ -800,27 +763,6 @@ const AdminSystemSettings = ({ onBackToOverview }: AdminSystemSettingsProps) => 
           </DialogFooter>
         </DialogContent>
       </Dialog>
-
-      {/* Bank Linking Flow */}
-      <BankLinkingFlow 
-        open={bankLinkingOpen} 
-        onOpenChange={setBankLinkingOpen}
-        onSuccess={(accounts) => {
-          if (accounts && accounts.length > 0) {
-            setIntegrations((prev) =>
-              prev.map((int) =>
-                int.id === "bank"
-                  ? { ...int, status: "connected" as const }
-                  : int
-              )
-            );
-            toast({
-              title: "Bank Connected",
-              description: `Successfully linked ${accounts.length} bank account(s).`,
-            });
-          }
-        }}
-      />
 
       {/* Payroll Provider Dialog */}
       <Dialog open={payrollDialogOpen} onOpenChange={setPayrollDialogOpen}>

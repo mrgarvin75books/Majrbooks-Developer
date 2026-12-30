@@ -1199,6 +1199,7 @@ export type Database = {
           lead_accountant: string | null
           notes: string | null
           phone: string | null
+          portal_user_id: string | null
           service_type: string | null
           status: string
           tax_id: string | null
@@ -1221,6 +1222,7 @@ export type Database = {
           lead_accountant?: string | null
           notes?: string | null
           phone?: string | null
+          portal_user_id?: string | null
           service_type?: string | null
           status?: string
           tax_id?: string | null
@@ -1243,6 +1245,7 @@ export type Database = {
           lead_accountant?: string | null
           notes?: string | null
           phone?: string | null
+          portal_user_id?: string | null
           service_type?: string | null
           status?: string
           tax_id?: string | null
