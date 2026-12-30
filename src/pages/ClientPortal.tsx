@@ -3,6 +3,7 @@ import { invoiceDisplayStatus } from "@/lib/invoices";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import { useMyBanks } from "@/hooks/useBankConnections";
 import ClientLayout from "@/components/ClientLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -69,6 +70,7 @@ const ClientPortal = ({ preview = false }: ClientPortalProps) => {
     if (!preview) realNavigate(path);
   };
   const [invoices, setInvoices] = useState<Invoice[]>(() => (preview ? sampleInvoices() : []));
+  const bankTodo = useMyBanks(!preview).data?.find((c) => c.status === "requested" || c.status === "attention");
   const [loading, setLoading] = useState(!preview);
 
   useEffect(() => {
@@ -123,6 +125,15 @@ const ClientPortal = ({ preview = false }: ClientPortalProps) => {
             </p>
           </div>
         </div>
+
+        {bankTodo && (
+          <Card className="border-primary/40">
+            <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
+              <p>{bankTodo.status === "requested" ? `${bankTodo.firm} asks you to connect your bank.` : `${bankTodo.institution ?? "Your bank"} needs you to sign in again.`}</p>
+              <Button size="sm" onClick={() => navigate("/client-banks")}>{bankTodo.status === "requested" ? "Read the request" : "Open bank connections"}</Button>
+            </CardContent>
+          </Card>
+        )}
 
         {/* Stats */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">

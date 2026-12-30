@@ -65,6 +65,8 @@ import FiCashFlow from "./pages/financial-intelligence/CashFlow";
 import FiExpenses from "./pages/financial-intelligence/Expenses";
 import FiReceivables from "./pages/financial-intelligence/Receivables";
 import FiPayables from "./pages/financial-intelligence/Payables";
+import FiBankConnections from "./pages/financial-intelligence/BankConnections";
+import ClientBanks from "./pages/ClientBanks";
 import FiHealth from "./pages/financial-intelligence/Health";
 import ClientStatements from "./pages/ClientStatements";
 import BillingArrangements from "./pages/BillingArrangements";
@@ -160,6 +162,7 @@ const App = () => (
               <Route path="/client-portal" element={<ClientPortal />} />
               <Route path="/client-invoices" element={<ClientInvoices />} />
               <Route path="/client-documents" element={<ClientDocuments />} />
+              <Route path="/client-banks" element={<ClientBanks />} />
               <Route path="/client-settings" element={<ClientSettings />} />
               <Route path="/client-support" element={<ClientSupport />} />
               <Route path="/client-onboarding" element={<ClientOnboarding />} />
@@ -254,6 +257,7 @@ const App = () => (
               <Route path="/financial-intelligence/expenses" element={<FiExpenses />} />
               <Route path="/financial-intelligence/receivables" element={<FiReceivables />} />
               <Route path="/financial-intelligence/payables" element={<FiPayables />} />
+              <Route path="/financial-intelligence/banks" element={<FiBankConnections />} />
               <Route path="/financial-intelligence/health" element={<FiHealth />} />
               <Route path="/financial-dashboard" element={<FinancialDashboard />} />
               <Route path="/tasks" element={<Tasks />} />

@@ -219,6 +219,8 @@ New US and Canada Plaid teams can get a free Trial with 10 production connection
 
 ## 7. Roadmap
 
+**Status:** 0, 1 and 6 are live. Phase 2, part 1 is built and switched off; see `FINANCIAL-INTELLIGENCE-PHASE-2-REPORT.md`.
+
 **Order (decided 2026-12-30): 0, 1, 6, 2, 3, 4, 5.** Client receivables and payables (6) come before bank connections (2), because they need nothing from outside, while phase 2 waits for a Plaid account, sandbox keys and a staging project.
 
 Each phase ships separately with a migration, a pasteable installer, tests and the report you asked for (files, database, APIs, security, tests, remaining work).
