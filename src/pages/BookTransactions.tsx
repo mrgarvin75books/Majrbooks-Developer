@@ -32,10 +32,11 @@ import {
 import { downloadCsv } from "@/lib/csv";
 import { formatMoney, toCents } from "@/lib/money";
 import {
-  BANK_LINE_COLUMNS, confidenceLabel, readyToApprove, SOURCE_LABELS, STATUS_LABELS, type BankLine, type SplitPart,
+  BANK_LINE_COLUMNS, confidenceLabel, isConsolidated, lineProgress, readyToApprove, SOURCE_LABELS, STATUS_LABELS, type BankLine, type SplitPart,
 } from "@/lib/bankLines";
+import { approveImportedLines, fileApprovalInstalled, reasonCounts } from "@/lib/consolidatedImport";
 
-type Tab = "for_review" | "posted" | "excluded" | "all";
+type Tab = "for_review" | "posted" | "consolidated" | "excluded" | "all";
 const PAGE = 200;
 const ANY = "__any__";
 
@@ -69,6 +70,7 @@ const BookTransactions = () => {
   const [bulkAccount, setBulkAccount] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [finishBank, setFinishBank] = useState<string | null>(null);
   const [splitLine, setSplitLine] = useState<BankLine | null>(null);
   const [matchLine, setMatchLine] = useState<BankLine | null>(null);
   const [historyLine, setHistoryLine] = useState<BankLine | null>(null);
@@ -101,6 +103,8 @@ const BookTransactions = () => {
       return data as {
         count: number; money_in: number; money_out: number; by_status: Partial<Record<BankLine["status"], number>>;
         for_review_with_suggestion: number; for_review_without_bank_account: number;
+        /** Missing until the consolidated-import update is installed. */
+        consolidated?: number; file_approved_waiting?: number; file_approved_without_bank_account?: number;
       };
     },
   });
@@ -122,9 +126,11 @@ const BookTransactions = () => {
     queryKey: ["bank-lines", businessId, tab, filters, limit],
     enabled: !!businessId,
     queryFn: async () => {
-      let q = supabase.from("client_statement_transactions").select(BANK_LINE_COLUMNS, { count: "exact" }).eq("business_id", businessId!);
+      let q = supabase.from("client_statement_transactions")
+        .select(BANK_LINE_COLUMNS + ((await fileApprovalInstalled(supabase)) ? ", file_approval" : ""), { count: "exact" }).eq("business_id", businessId!);
       if (tab === "for_review") q = q.eq("status", "for_review");
       else if (tab === "posted") q = q.in("status", ["approved", "matched"]);
+      else if (tab === "consolidated") q = q.in("status", ["approved", "matched"]).eq("file_approval", "approved");
       else if (tab === "excluded") q = q.eq("status", "excluded");
       if (filters.bank === "none") q = q.is("bank_account_id", null);
       else if (filters.bank !== ANY) q = q.eq("bank_account_id", filters.bank);
@@ -148,6 +154,8 @@ const BookTransactions = () => {
       queryClient.invalidateQueries({ queryKey: ["bank-lines-summary", businessId] }),
       queryClient.invalidateQueries({ queryKey: ["coa", businessId] }),
       queryClient.invalidateQueries({ queryKey: ["bank-accounts", businessId] }),
+      queryClient.invalidateQueries({ queryKey: ["firm-dashboard"] }),
+      queryClient.invalidateQueries({ queryKey: ["client-stmt-lines", clientId] }),
     ]);
   };
 
@@ -173,6 +181,39 @@ const BookTransactions = () => {
     });
     setBulkAccount(null);
     await refresh();
+  };
+
+  /** Posts the waiting lines an imported file already approved (e.g. imported before the bank account was set up). */
+  const finishApproved = async () => {
+    setBusy("finish");
+    try {
+      const own: string[] = [], needBank: string[] = [];
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await supabase.from("client_statement_transactions")
+          .select("id, bank_account_id, import_approval").eq("business_id", businessId!).eq("status", "for_review")
+          .eq("file_approval", "approved").order("id").range(from, from + 999);
+        if (error) throw error;
+        // A line from a file covering several banks needs its own bank account chosen, not one for all.
+        for (const l of data ?? []) {
+          const named = (l.import_approval as { bank?: string } | null)?.bank;
+          (l.bank_account_id || named || !finishBank ? own : needBank).push(l.id);
+        }
+        if (!data || data.length < 1000) break;
+      }
+      const a = await approveImportedLines(supabase, own);
+      const b = await approveImportedLines(supabase, needBank, finishBank);
+      const left = reasonCounts([...a.skipped, ...b.skipped]);
+      const n = a.approved + b.approved;
+      toast({
+        title: `${n} line${n === 1 ? "" : "s"} posted to the books`,
+        description: left.length ? `Left under review: ${left.map(([reason, c]) => `${c} ${reason}`).join("; ")}.` : undefined,
+      });
+    } catch (e) {
+      fail("Posting stopped", e);
+    } finally {
+      setBusy(null);
+      await refresh();
+    }
   };
 
   const include = async (ids: string[]) => {
@@ -238,7 +279,7 @@ const BookTransactions = () => {
                 note={s ? `${s.for_review_with_suggestion} with a suggested category` : undefined} />
               <SummaryCard title="In the books" loading={summaryQ.isLoading}
                 value={String((s?.by_status?.approved ?? 0) + (s?.by_status?.matched ?? 0))}
-                note={s?.by_status?.matched ? `${s.by_status.matched} matched to existing entries` : undefined} />
+                note={[s?.consolidated ? `${s.consolidated} consolidated` : "", s?.by_status?.matched ? `${s.by_status.matched} matched to existing entries` : ""].filter(Boolean).join(" · ") || undefined} />
               <SummaryCard title="Money in" loading={summaryQ.isLoading} value={formatMoney(toCents(s?.money_in ?? 0))} note="excluding excluded lines" />
               <SummaryCard title="Money out" loading={summaryQ.isLoading} value={formatMoney(toCents(s?.money_out ?? 0))} note="excluding excluded lines" />
             </div>
@@ -249,6 +290,26 @@ const BookTransactions = () => {
                 {bankAccounts.length === 0
                   ? <> Add the client's bank account on the <Link className="underline" to="/bank-accounts">Bank accounts</Link> page first.</>
                   : <> Choose one in the Bank account column (or filter by “No bank account”) before approving.</>}
+              </AlertDescription></Alert>
+            )}
+
+            {(s?.file_approved_waiting ?? 0) > 0 && (
+              <Alert><AlertDescription className="flex flex-wrap items-center gap-2">
+                <span>
+                  {s!.file_approved_waiting} line{s!.file_approved_waiting === 1 ? " was" : "s were"} approved in an imported file but {s!.file_approved_waiting === 1 ? "isn't" : "aren't"} posted yet.
+                  {!canKeepBooks && " An accountant can finish them."}
+                </span>
+                {canKeepBooks && (s!.file_approved_without_bank_account ?? 0) > 0 && (
+                  <Select value={finishBank ?? undefined} onValueChange={setFinishBank}>
+                    <SelectTrigger className="h-8 w-56" aria-label="Bank account for approved lines without one"><SelectValue placeholder="Bank account if missing" /></SelectTrigger>
+                    <SelectContent>{bankAccounts.filter((a) => a.is_active).map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}</SelectContent>
+                  </Select>
+                )}
+                {canKeepBooks && (
+                  <Button size="sm" onClick={finishApproved} disabled={busy === "finish"}>
+                    {busy === "finish" ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : <CheckCheck className="mr-1 h-4 w-4" />} Check and post them
+                  </Button>
+                )}
               </AlertDescription></Alert>
             )}
 
@@ -268,6 +329,7 @@ const BookTransactions = () => {
                   <TabsList>
                     <TabsTrigger value="for_review">For review {s?.by_status?.for_review ? `(${s.by_status.for_review})` : ""}</TabsTrigger>
                     <TabsTrigger value="posted">In the books</TabsTrigger>
+                    {s?.consolidated !== undefined && <TabsTrigger value="consolidated">Consolidated {s.consolidated ? `(${s.consolidated})` : ""}</TabsTrigger>}
                     <TabsTrigger value="excluded">Excluded</TabsTrigger>
                     <TabsTrigger value="all">All</TabsTrigger>
                   </TabsList>
@@ -449,7 +511,7 @@ function Header() {
       <div>
         <h1 className="text-3xl font-bold">Transactions</h1>
         <p className="text-muted-foreground mt-1">
-          Review a client's bank lines and post them to their books. Suggestions are never posted until someone approves them.
+          Review a client's bank lines and post them to their books. Suggestions are never posted until someone approves them, here or in an imported consolidated file.
         </p>
       </div>
       <BooksPicker />
@@ -537,9 +599,23 @@ function LineRow(p: RowProps) {
           : <span className="text-sm">{accountLabel(byId.get(l.account_id ?? "")) || "—"}</span>}
       </TableCell>
       <TableCell>
-        <Badge className="whitespace-nowrap" variant={l.status === "approved" || l.status === "matched" ? "default" : l.status === "excluded" ? "outline" : "secondary"}>
-          {STATUS_LABELS[l.status]}
-        </Badge>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <div className="flex flex-wrap gap-1" tabIndex={0}>
+              <Badge className="whitespace-nowrap" variant={l.status === "approved" || l.status === "matched" ? "default" : l.status === "excluded" ? "outline" : "secondary"}>
+                {STATUS_LABELS[l.status]}
+              </Badge>
+              {isConsolidated(l) && <Badge variant="outline" className="border-green-600 text-green-700">Consolidated</Badge>}
+              {review && l.file_approval === "approved" && <Badge variant="outline">Approved in file</Badge>}
+              {review && l.file_approval === "pending" && <Badge variant="outline" className="border-yellow-500 text-yellow-700">Not approved in file</Badge>}
+            </div>
+          </TooltipTrigger>
+          <TooltipContent>
+            <dl className="grid grid-cols-[auto_auto] gap-x-3 text-xs">
+              {lineProgress(l).map(([k, v]) => <div key={k} className="contents"><dt className="text-muted-foreground">{k}</dt><dd>{v}</dd></div>)}
+            </dl>
+          </TooltipContent>
+        </Tooltip>
       </TableCell>
       <TableCell className="text-right whitespace-nowrap">
         {review && p.canKeepBooks && (

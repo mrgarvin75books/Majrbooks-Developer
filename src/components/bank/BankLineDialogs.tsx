@@ -224,6 +224,7 @@ export function MatchDialog({ line, onOpenChange, onMatched }: {
 // -----------------------------------------------------------------------------
 const ACTION_LABELS: Record<string, string> = {
   bank_line_approved: "Approved and posted",
+  bank_line_consolidated: "Consolidated: approved in the imported file",
   bank_line_recategorized: "Posted with new category",
   bank_line_category_changed: "Category changed",
   bank_line_unapproved: "Unapproved (entry voided)",
@@ -256,6 +257,12 @@ export function HistoryDialog({ line, accounts, onOpenChange }: {
       parts.push(`${after.split ? "split" : name(before.account_id) ?? (before.split ? "split" : "—")} → ${after.split ? "split" : name(after.account_id) ?? "—"}`);
     } else if (after) {
       parts.push(Object.keys(after).map((k) => k.replace(/_/g, " ")).join(", "));
+    }
+    const file = d.file as Record<string, string | number | undefined> | undefined;
+    if (file) {
+      parts.push(`${file.file_name ?? "file"}${file.row ? `, row ${file.row}` : ""}`);
+      if (file.approved_by || file.approved_on) parts.push(`approved${file.approved_by ? ` by ${file.approved_by}` : ""}${file.approved_on ? ` on ${file.approved_on}` : ""}`);
+      if (file.reference) parts.push(`ref ${file.reference}`);
     }
     if (typeof d.account_id === "string") parts.push(name(d.account_id)!);
     if (d.split) parts.push("split");

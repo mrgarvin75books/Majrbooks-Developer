@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import type { BankLineStatus } from "@/lib/bankLines";
+import type { FileApproval } from "@/lib/fileApproval";
 
 /** Client types offered when classifying a client. Stored as plain text. */
 export const CLIENT_TYPES = [
@@ -65,6 +67,9 @@ export interface FirmDashboardData {
     expenses: number;
     net_profit: number;
     needs_review: number;
+    /** Missing until the consolidated-import update is installed. */
+    categorised?: number;
+    consolidated?: number;
     transfers: number;
     personal: number;
   };
@@ -80,6 +85,8 @@ export interface FirmDashboardData {
     direction: "in" | "out";
     type: "income" | "expense" | "transfer" | "personal" | "needs_review";
     category: string;
+    status?: BankLineStatus;
+    file_approval?: FileApproval;
   }[];
   review_queue: {
     client_id: string;

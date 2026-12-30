@@ -16,6 +16,9 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { formatMoney, toCents } from "@/lib/money";
 import { ALL_CATEGORY_NAMES, categoryFor, computeSummary, type TxType } from "@/lib/scheduleC";
+import { isConsolidated, needsReview, STATUS_LABELS, type BankLineStatus } from "@/lib/bankLines";
+import { fileApprovalInstalled } from "@/lib/consolidatedImport";
+import type { FileApproval } from "@/lib/fileApproval";
 import { ImportStatementDialog } from "./ImportStatementDialog";
 import { useBooks } from "@/contexts/BooksContext";
 import { ledgerErrorMessage } from "@/hooks/useCurrentBusiness";
@@ -35,6 +38,9 @@ interface Line {
   category: string;
   notes: string;
   import_id: string | null;
+  /** Missing until the consolidated-import update is installed. */
+  status?: BankLineStatus;
+  file_approval?: FileApproval;
 }
 
 const TYPE_LABELS: Record<TxType, string> = {
@@ -61,7 +67,7 @@ export function ClientTransactionsCard({ clientId, clientName }: Props) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [year, setYear] = useState<number | null>(null);
-  const [filter, setFilter] = useState<"all" | "needs_review">("all");
+  const [filter, setFilter] = useState<"all" | "needs_review" | "completed">("all");
   const [shown, setShown] = useState(PAGE);
   const [importOpen, setImportOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -88,15 +94,16 @@ export function ClientTransactionsCard({ clientId, clientName }: Props) {
     enabled: activeYear !== null,
     queryFn: async () => {
       const all: Line[] = [];
+      const extra = (await fileApprovalInstalled(supabase)) ? ", status, file_approval" : "";
       for (let from = 0; ; from += 1000) {
         const { data, error } = await supabase.from("client_statement_transactions")
-          .select("id, txn_date, description, amount, direction, type, category, notes, import_id")
+          .select("id, txn_date, description, amount, direction, type, category, notes, import_id" + extra)
           .eq("client_id", clientId)
           .gte("txn_date", `${activeYear}-01-01`).lte("txn_date", `${activeYear}-12-31`)
           .order("txn_date", { ascending: false }).order("id")
           .range(from, from + 999);
         if (error) throw error;
-        all.push(...((data ?? []) as Line[]));
+        all.push(...((data ?? []) as unknown as Line[]));
         if (!data || data.length < 1000) break;
       }
       return all;
@@ -124,7 +131,12 @@ export function ClientTransactionsCard({ clientId, clientName }: Props) {
   const summary = useMemo(() => computeSummary(lines.map((l) => ({
     date: l.txn_date, description: l.description, amount: Number(l.amount), direction: l.direction, category: l.category, type: l.type, notes: l.notes,
   }))), [lines]);
-  const visible = filter === "needs_review" ? lines.filter((l) => l.type === "needs_review") : lines;
+  const reviewCount = lines.filter(needsReview).length;
+  const completed = (l: Line) => l.status === "approved" || l.status === "matched";
+  const completedCount = lines.filter(completed).length;
+  const hasStatus = lines.some((l) => l.status !== undefined);
+  const columns = hasStatus ? 7 : 6;
+  const visible = filter === "needs_review" ? lines.filter(needsReview) : filter === "completed" ? lines.filter(completed) : lines;
 
   const save = async (ids: string[], patch: Partial<Line>) => {
     const p = reconcile(patch);
@@ -236,7 +248,8 @@ export function ClientTransactionsCard({ clientId, clientName }: Props) {
                 <SelectTrigger className="w-[190px]"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All transactions ({lines.length})</SelectItem>
-                  <SelectItem value="needs_review">Needs review ({summary.excluded.needsReviewCount})</SelectItem>
+                  <SelectItem value="needs_review">Needs review ({reviewCount})</SelectItem>
+                  {hasStatus && <SelectItem value="completed">Approved ({completedCount})</SelectItem>}
                 </SelectContent>
               </Select>
               <div className="flex flex-wrap gap-2 ml-auto text-sm">
@@ -263,13 +276,14 @@ export function ClientTransactionsCard({ clientId, clientName }: Props) {
                     <TableHead className="text-right">Out</TableHead>
                     <TableHead>Category</TableHead>
                     <TableHead>Type</TableHead>
+                    {hasStatus && <TableHead>Status</TableHead>}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {isLoading ? (
-                    <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground py-6">Loading…</TableCell></TableRow>
+                    <TableRow><TableCell colSpan={columns} className="text-center text-muted-foreground py-6">Loading…</TableCell></TableRow>
                   ) : visible.length === 0 ? (
-                    <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground py-6">Nothing here.</TableCell></TableRow>
+                    <TableRow><TableCell colSpan={columns} className="text-center text-muted-foreground py-6">Nothing here.</TableCell></TableRow>
                   ) : visible.slice(0, shown).map((l) => (
                     <TableRow key={l.id}>
                       <TableCell className="whitespace-nowrap">{l.txn_date}</TableCell>
@@ -297,6 +311,18 @@ export function ClientTransactionsCard({ clientId, clientName }: Props) {
                           </SelectContent>
                         </Select>
                       </TableCell>
+                      {hasStatus && (
+                        <TableCell>
+                          <div className="flex flex-wrap gap-1">
+                            {needsReview(l)
+                              ? <Badge variant="outline" className="border-yellow-500 text-yellow-700 whitespace-nowrap">Needs review</Badge>
+                              : <Badge variant={completed(l) ? "default" : "secondary"} className="whitespace-nowrap">
+                                  {l.status === "for_review" ? (l.file_approval === "approved" ? "Approved in file, not posted" : "Not posted") : STATUS_LABELS[l.status!]}
+                                </Badge>}
+                            {isConsolidated(l) && <Badge variant="outline" className="border-green-600 text-green-700">Consolidated</Badge>}
+                          </div>
+                        </TableCell>
+                      )}
                     </TableRow>
                   ))}
                 </TableBody>

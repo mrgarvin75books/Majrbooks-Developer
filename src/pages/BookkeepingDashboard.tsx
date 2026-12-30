@@ -16,6 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { AssignStaffSelect } from "@/components/firm/AssignStaffSelect";
 import { FirmBanner } from "@/components/firm/FirmBanner";
 import { isMissingFunctionError, useFirm, useFirmDashboard, type FirmDashboardData } from "@/hooks/useFirm";
+import { isConsolidated, needsReview, STATUS_LABELS } from "@/lib/bankLines";
 import { formatMoney, formatMoneyCompact, toCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
@@ -265,9 +266,12 @@ const BookkeepingDashboard = () => {
                 <CardContent className="space-y-3 text-sm">
                   <OverviewRow label="Clients with bank lines this year" value={`${data.totals.clients_with_activity} of ${data.totals.clients}`} />
                   <OverviewRow label="Lines categorised as income or expense"
-                    value={String(Math.max(0, data.totals.transactions - data.totals.needs_review - data.totals.transfers - data.totals.personal))} />
+                    value={String(data.totals.categorised ?? Math.max(0, data.totals.transactions - data.totals.needs_review - data.totals.transfers - data.totals.personal))} />
                   <OverviewRow label="Transfers between accounts" value={String(data.totals.transfers)} />
                   <OverviewRow label="Personal / owner draws" value={String(data.totals.personal)} />
+                  {data.totals.consolidated !== undefined && (
+                    <OverviewRow label="Consolidated and approved" value={String(data.totals.consolidated)} />
+                  )}
                   <OverviewRow label="Still needs review" value={String(data.totals.needs_review)} highlight={data.totals.needs_review > 0} />
                   {data.own_books.transactions > 0 && (
                     <div className="mt-2 rounded-md border bg-muted/40 p-3">
@@ -336,7 +340,7 @@ function ReviewQueue({ data }: { data: FirmDashboardData }) {
         </CardTitle>
         <CardDescription>
           {data.totals.needs_review === 0
-            ? "Nothing waiting. Every imported line has a category."
+            ? "Nothing waiting for review."
             : `${data.totals.needs_review} line${data.totals.needs_review === 1 ? "" : "s"} across ${data.review_queue.length} client${data.review_queue.length === 1 ? "" : "s"}`}
         </CardDescription>
       </CardHeader>
@@ -398,6 +402,7 @@ function ExpenseBreakdown({ data }: { data: FirmDashboardData }) {
 }
 
 function RecentTransactions({ data }: { data: FirmDashboardData }) {
+  const hasStatus = data.recent.some((r) => r.status !== undefined);
   return (
     <Card>
       <CardHeader>
@@ -422,6 +427,7 @@ function RecentTransactions({ data }: { data: FirmDashboardData }) {
                   <th className="p-2 font-medium">Description</th>
                   <th className="p-2 font-medium">Category</th>
                   <th className="p-2 font-medium">Type</th>
+                  {hasStatus && <th className="p-2 font-medium">Status</th>}
                   <th className="p-2 text-right font-medium">Amount</th>
                 </tr>
               </thead>
@@ -433,6 +439,16 @@ function RecentTransactions({ data }: { data: FirmDashboardData }) {
                     <td className="max-w-[280px] truncate p-2" title={r.description}>{r.description}</td>
                     <td className="p-2">{r.category}</td>
                     <td className="p-2"><Badge variant="secondary" className={TYPE_CLASS[r.type]}>{TYPE_LABEL[r.type] ?? r.type}</Badge></td>
+                    {hasStatus && (
+                      <td className="p-2">
+                        <div className="flex flex-wrap gap-1">
+                          <Badge variant={r.status === "approved" || r.status === "matched" ? "default" : "outline"} className="whitespace-nowrap">
+                            {needsReview(r) ? "Needs review" : r.status === "for_review" ? "Not posted" : STATUS_LABELS[r.status!]}
+                          </Badge>
+                          {isConsolidated(r) && <Badge variant="outline" className="border-green-600 text-green-700">Consolidated</Badge>}
+                        </div>
+                      </td>
+                    )}
                     <td className={cn("whitespace-nowrap p-2 text-right tabular-nums", r.direction === "in" ? "text-emerald-600" : "")}>
                       {r.direction === "in" ? "+" : "−"}{money(r.amount)}
                     </td>

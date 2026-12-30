@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import * as XLSX from "xlsx";
 import { AlertTriangle, CheckCircle2, FileSpreadsheet, FileText, Loader2, Upload } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -11,13 +12,18 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { supabase } from "@/integrations/supabase/client";
 import { formatMoney } from "@/lib/money";
 import {
-  detectColumns, findHeaderRow, findYearHint, fingerprints, parseLines, pickTransactionSheet,
+  detectColumns, findHeaderRow, findYearHint, parseLines, pickTransactionSheet,
   type Cell, type ColumnMapping, type SignConvention,
 } from "@/lib/statementImport";
 import { categorize } from "@/lib/categorizeRules";
 import { sheetCategory } from "@/lib/sheetCategories";
 import { extractPdfPages, parsePdfStatement, PdfReadError, type PdfPage } from "@/lib/pdfStatement";
 import { accountFingerprint, guessPayee } from "@/lib/bankLines";
+import { coversSeveralBanks, fileApprovalOf } from "@/lib/fileApproval";
+import {
+  approvalEvidence, approveImportedLines, fileApprovalInstalled, matchSavedLines, placeLines, reasonCounts, type ApproveResult, type SavedLine,
+} from "@/lib/consolidatedImport";
+import { ledgerErrorMessage } from "@/hooks/useCurrentBusiness";
 
 interface Props {
   open: boolean;
@@ -46,22 +52,39 @@ const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_ROWS = 20_000;
 const NONE = "__none__";
 
-type Summary = { added: number; duplicates: number; updated: number; errors: number };
+type Summary = {
+  added: number; duplicates: number; updated: number; errors: number;
+  /** Lines the file approves: posted now, already in the books, or left under review with the reason. */
+  approvedInFile: number; posted: number; alreadyPosted: number; left: ApproveResult["skipped"]; otherBank: number;
+  note: string | null;
+};
 
 /**
  * Imports a client's bank statement from Excel, CSV or PDF — no AI. For
  * spreadsheets, columns are detected automatically and can be corrected; PDFs
  * are read from their text (see pdfStatement.ts). Lines are categorised by
- * rules; lines already imported are skipped.
+ * rules; lines already imported are skipped. Lines a consolidated workbook marks
+ * as approved are then posted by the database (approve_imported_lines), which
+ * leaves anything doubtful under review.
  */
 export function ImportStatementDialog({ open, onOpenChange, clientId, clientName, onImported, defaultBankAccountId = null }: Props) {
+  const queryClient = useQueryClient();
+  /** Whether the database can keep and act on the file's approvals. */
+  const [approvals, setApprovals] = useState(false);
+  const [canPost, setCanPost] = useState(false);
   const [books, setBooks] = useState<{ businessId: string; accounts: BankChoice[] } | null>(null);
   const [bankAccountId, setBankAccountId] = useState<string | null>(defaultBankAccountId);
   useEffect(() => {
     if (!open) return;
     let live = true;
-    loadBankChoices(clientId).then((b) => {
+    loadBankChoices(clientId).then(async (b) => {
+      const [ready, keeper] = await Promise.all([
+        fileApprovalInstalled(supabase),
+        b ? supabase.rpc("can_keep_books", { p_business_id: b.businessId }).then((r) => r.data === true) : false,
+      ]);
       if (!live) return;
+      setApprovals(ready);
+      setCanPost(keeper);
       setBooks(b);
       setBankAccountId((cur) => cur ?? defaultBankAccountId ?? (b?.accounts.length === 1 ? b.accounts[0].id : null));
     });
@@ -149,13 +172,15 @@ export function ImportStatementDialog({ open, onOpenChange, clientId, clientName
   );
   const prepared = useMemo(() => {
     if (!parsed) return [];
-    const keys = fingerprints(parsed.lines);
+    const placed = placeLines(parsed.lines, books?.accounts ?? [], books ? bankAccountId : null);
     return parsed.lines.map((l, i) => {
       // The workbook's own Schedule C category wins; the built-in rules fill the gaps.
       const fromSheet = sheetCategory(l.sheet);
-      return { ...l, ...(fromSheet ?? categorize(l.description, l.direction)), fromSheet: !!fromSheet, fingerprint: keys[i] };
+      return { ...l, ...(fromSheet ?? categorize(l.description, l.direction)), fromSheet: !!fromSheet, sheetCat: fromSheet, inFile: fileApprovalOf(l.approval),
+        /** Approved, but the file doesn't say what it was for, so it can't be posted. */
+        noCategory: !fromSheet && !l.sheet?.category && !l.approval?.account, ...placed[i] };
     });
-  }, [parsed]);
+  }, [parsed, books, bankAccountId]);
 
   const header = rows[headerRow] ?? [];
   const colOptions = header.map((h, i) => ({ value: String(i), label: `${String.fromCharCode(65 + (i % 26))}${i >= 26 ? Math.floor(i / 26) : ""}: ${String(h ?? "").slice(0, 30) || "(blank)"}` }));
@@ -163,7 +188,13 @@ export function ImportStatementDialog({ open, onOpenChange, clientId, clientName
   const mappingOk = !!pdfResult || mapping.date !== null && (mapping.amount !== null || mapping.debit !== null || mapping.credit !== null);
   const period = prepared.length ? { start: prepared.reduce((a, l) => (l.date < a ? l.date : a), prepared[0].date), end: prepared.reduce((a, l) => (l.date > a ? l.date : a), prepared[0].date) } : null;
   const totals = prepared.reduce((t, l) => (l.direction === "in" ? { ...t, in: t.in + l.cents } : { ...t, out: t.out + l.cents }), { in: 0, out: 0 });
-  const review = prepared.filter((l) => l.type === "needs_review").length;
+  const approvedCount = approvals ? prepared.filter((l) => l.inFile === "approved").length : 0;
+  const pendingInFile = prepared.filter((l) => l.inFile === "pending").length;
+  const approvedNoBank = approvals ? prepared.filter((l) => l.inFile === "approved" && !l.bankAccountId).length : 0;
+  const severalBanks = coversSeveralBanks(prepared.map((l) => l.bank));
+  const approvedNoCategory = approvals ? prepared.filter((l) => l.inFile === "approved" && l.noCategory).length : 0;
+  const willPost = approvals && canPost ? prepared.filter((l) => l.inFile === "approved" && l.bankAccountId && !l.noCategory).length : 0;
+  const review = prepared.filter((l) => (l.type === "needs_review" && !(approvals && l.inFile === "approved" && !l.noCategory)) || l.inFile === "pending").length;
   const fromSheetCount = prepared.filter((l) => l.fromSheet).length;
 
   const setCol = (key: keyof ColumnMapping) => (v: string) => setMapping((m) => ({ ...m, [key]: v === NONE ? null : Number(v) }));
@@ -187,23 +218,21 @@ export function ImportStatementDialog({ open, onOpenChange, clientId, clientName
       // A line counts as already imported when the same line (same fingerprint)
       // is saved with no bank account yet or in the same bank account.
       const withBank = !!books;
-      const target = withBank ? bankAccountId : null;
-      const existingId = new Map<string, string>(); // raw fingerprint -> id
+      const saved: SavedLine[] = [];
       for (let from = 0; ; from += 1000) {
         const { data, error: e } = await supabase.from("client_statement_transactions")
-          .select(withBank ? "id, fingerprint, bank_account_id" : "id, fingerprint")
+          .select(withBank || approvals ? "id, fingerprint, bank_account_id, status" : "id, fingerprint")
           .eq("client_id", clientId)
           .gte("txn_date", period!.start).lte("txn_date", period!.end)
           .order("id").range(from, from + 999);
         if (e) throw e;
-        (data as unknown as { id: string; fingerprint: string; bank_account_id?: string | null }[] | null)?.forEach((d) => {
-          const raw = d.fingerprint.replace(/^[0-9a-f-]{36}:/, "");
-          if (!d.bank_account_id || d.bank_account_id === target) existingId.set(raw, d.id);
-        });
+        saved.push(...((data ?? []) as unknown as SavedLine[]));
         if (!data || data.length < 1000) break;
       }
-      const existing = new Set(existingId.keys());
-      const fresh = prepared.filter((l) => !existing.has(l.fingerprint));
+      const matches = matchSavedLines(prepared, saved);
+      const file = { importId: batch.id, fileName, severalBanks };
+      const evidenceOf = (l: (typeof prepared)[number]) => (approvals ? approvalEvidence(l, l.sheetCat, file) : null);
+      const fresh = prepared.filter((_, i) => !matches[i]);
       for (let i = 0; i < fresh.length; i += 500) {
         const { error: e } = await supabase.from("client_statement_transactions").upsert(
           fresh.slice(i, i + 500).map((l) => ({
@@ -216,8 +245,9 @@ export function ImportStatementDialog({ open, onOpenChange, clientId, clientName
             type: l.type,
             category: l.category,
             notes: l.notes,
-            fingerprint: accountFingerprint(target, l.fingerprint),
-            ...(withBank ? { bank_account_id: target, payee: guessPayee(l.description) } : {}),
+            fingerprint: accountFingerprint(l.bankAccountId, l.fingerprint),
+            ...(withBank ? { bank_account_id: l.bankAccountId, payee: guessPayee(l.description) } : {}),
+            ...(approvals ? { import_approval: evidenceOf(l) } : {}),
           })),
           { onConflict: "client_id,fingerprint", ignoreDuplicates: true },
         );
@@ -228,15 +258,17 @@ export function ImportStatementDialog({ open, onOpenChange, clientId, clientName
         .eq("id", batch.id);
 
       // Lines saved earlier (e.g. from the uncategorised tab of the same workbook)
-      // take the workbook's categories when this sheet has them.
+      // take the workbook's categories when this sheet has them. Lines already in
+      // the books, or excluded, keep what they have.
       const recat = new Map<string, { patch: { type: string; category: string; notes: string }; ids: string[] }>();
-      for (const l of prepared) {
-        if (!l.fromSheet || !existing.has(l.fingerprint)) continue;
+      prepared.forEach((l, i) => {
+        const m = matches[i];
+        if (!l.fromSheet || !m || (m.line.status ?? "for_review") !== "for_review") return;
         const patch = { type: l.type, category: l.category, notes: l.notes };
         const k = JSON.stringify(patch);
         if (!recat.has(k)) recat.set(k, { patch, ids: [] });
-        recat.get(k)!.ids.push(existingId.get(l.fingerprint)!);
-      }
+        recat.get(k)!.ids.push(m.line.id);
+      });
       let updated = 0;
       for (const { patch, ids } of recat.values()) {
         for (let i = 0; i < ids.length; i += 100) {
@@ -247,10 +279,60 @@ export function ImportStatementDialog({ open, onOpenChange, clientId, clientName
         }
       }
 
+      // What this file says about lines saved earlier.
+      const inFile = prepared.map((l, i) => ({ l, m: matches[i] }));
+      const known = inFile.filter(({ l, m }) => m && !m.otherBank && m.line.status === "for_review" && evidenceOf(l));
+      for (let i = 0; i < known.length; i += 500) {
+        const { error: e } = await supabase.rpc("save_import_approvals", {
+          p_import_id: batch.id,
+          p_lines: known.slice(i, i + 500).map(({ l, m }) => ({ id: m!.line.id, evidence: evidenceOf(l) })),
+        });
+        if (e) throw e;
+      }
+
+      // Post what the file approves. Everything is saved by now, so if this stops
+      // half way the rest simply waits under review and can be finished later.
+      const approved = approvals ? inFile.filter(({ l }) => l.inFile === "approved") : [];
+      const alreadyPosted = approved.filter(({ m }) => m && ["approved", "matched"].includes(m.line.status ?? "")).length;
+      let result: ApproveResult = { approved: 0, skipped: [] };
+      let note: string | null = null;
+      if (approved.length > alreadyPosted) {
+        if (!books) note = "This client's books aren't open yet. Open them, add the bank account, and finish these on the books' Transactions page.";
+        else if (!canPost) note = "You can import but not post to these books. An accountant can finish these on the books' Transactions page.";
+        else {
+          try {
+            const newIds: string[] = [];
+            for (let from = 0; ; from += 1000) {
+              const { data, error: e } = await supabase.from("client_statement_transactions").select("id")
+                .eq("import_id", batch.id).eq("file_approval", "approved").order("id").range(from, from + 999);
+              if (e) throw e;
+              newIds.push(...(data ?? []).map((d) => d.id));
+              if (!data || data.length < 1000) break;
+            }
+            result = await approveImportedLines(supabase, newIds);
+            // Lines saved earlier without a bank account take the one this file puts them in.
+            const byBank = new Map<string | null, string[]>();
+            for (const { l, m } of approved) {
+              if (!m || m.otherBank || m.line.status !== "for_review") continue;
+              byBank.set(l.bankAccountId, [...(byBank.get(l.bankAccountId) ?? []), m.line.id]);
+            }
+            for (const [bank, ids] of byBank) {
+              const r = await approveImportedLines(supabase, ids, bank);
+              result = { approved: result.approved + r.approved, skipped: [...result.skipped, ...r.skipped] };
+            }
+          } catch (e) {
+            note = `The lines were imported, but posting the approved ones stopped: ${ledgerErrorMessage(e)} You can finish on the books' Transactions page.`;
+          }
+        }
+      }
+
       // Fill category suggestions in the client's books (never posts anything).
       if (books) await supabase.rpc("suggest_bank_lines", { p_business_id: books.businessId, p_line_ids: null });
 
-      setDone({ added: fresh.length, duplicates: prepared.length - fresh.length, updated, errors: parsed?.errors.length ?? 0 });
+      setDone({ added: fresh.length, duplicates: prepared.length - fresh.length, updated, errors: parsed?.errors.length ?? 0,
+        approvedInFile: approved.length, posted: result.approved, alreadyPosted, left: result.skipped,
+        otherBank: matches.filter((m) => m?.otherBank).length, note });
+      queryClient.invalidateQueries({ queryKey: ["firm-dashboard"] });
       onImported();
     } catch (e) {
       const msg = (e as { message?: string })?.message ?? "Import failed";
@@ -283,10 +365,21 @@ export function ImportStatementDialog({ open, onOpenChange, clientId, clientName
                   {done.updated > 0 && <> ({done.updated} of them updated to the workbook's categories)</>}
                 </li>
               )}
+              {done.posted > 0 && (
+                <li><strong>{done.posted}</strong> approved in the file: now <strong>Consolidated</strong>, <strong>Approved</strong> and posted to the books</li>
+              )}
+              {done.alreadyPosted > 0 && <li><strong>{done.alreadyPosted}</strong> approved in the file were already in the books and stay approved</li>}
+              {done.note && done.approvedInFile > done.posted + done.alreadyPosted && <li className="text-yellow-700">{done.note}</li>}
+              {reasonCounts(done.left).map(([reason, n]) => (
+                <li key={reason} className="text-yellow-700"><strong>{n}</strong> approved in the file but left under review: {reason}</li>
+              ))}
+              {done.otherBank > 0 && (
+                <li className="text-yellow-700"><strong>{done.otherBank}</strong> already imported under a different bank account than this file says; not added again or posted</li>
+              )}
               {done.errors > 0 && <li className="text-destructive"><strong>{done.errors}</strong> row{done.errors === 1 ? "" : "s"} couldn't be read and were left out</li>}
             </ul>
             <div className="flex gap-2">
-              <Button onClick={() => onOpenChange(false)}>Done</Button>
+              <Button onClick={() => { reset(); onOpenChange(false); }}>Done</Button>
               <Button variant="outline" onClick={reset}>Import another file</Button>
             </div>
           </div>
@@ -449,6 +542,10 @@ export function ImportStatementDialog({ open, onOpenChange, clientId, clientName
                     ["treatment", "Treatment column (optional)", "(none: use built-in rules)"],
                     ...(singleAmount ? [["direction", "In / out column (optional)", "(none: use the amount's sign)"] as const] : []),
                     ["period", "Month / year column (optional)", "(none: dates include the year)"],
+                    ["approval", "Approval status column (optional)", "(none: lines go to review)"],
+                    ["consolidation", "Consolidation status column (optional)", "(none)"],
+                    ["account", "Ledger account column (optional)", "(none: use the category)"],
+                    ["bank", "Bank account column (optional)", "(none: use the bank account above)"],
                   ] as const).map(([k, label, noneLabel]) => (
                     <div key={k} className="space-y-1">
                       <Label>{label}</Label>
@@ -499,6 +596,33 @@ export function ImportStatementDialog({ open, onOpenChange, clientId, clientName
                       {review > 0 && <Badge variant="outline" className="border-yellow-500 text-yellow-700">{review} to review after import</Badge>}
                     </div>
 
+                    {(approvedCount > 0 || pendingInFile > 0) && (
+                      <Alert>
+                        <CheckCircle2 className="h-4 w-4" />
+                        <AlertDescription className="space-y-1">
+                          <p>
+                            The file marks <strong>{approvedCount}</strong> transaction{approvedCount === 1 ? "" : "s"} as approved
+                            {pendingInFile > 0 && <> and <strong>{pendingInFile}</strong> as not approved, which will stay under Needs review</>}.
+                            {willPost > 0 && <> Importing posts the approved ones to this client's books; any the books can't accept stay under review with the reason.</>}
+                          </p>
+                          {approvedCount > 0 && !books && <p>This client's books aren't open yet, so approved transactions are imported but can't be posted until they are.</p>}
+                          {approvedCount > 0 && books && !canPost && <p>You can't post to these books, so an accountant will need to finish the approved ones.</p>}
+                          {approvedNoCategory > 0 && (
+                            <p><strong>{approvedNoCategory}</strong> approved transaction{approvedNoCategory === 1 ? " has" : "s have"} no category in the file and will stay under review until someone chooses one.</p>
+                          )}
+                          {books && canPost && approvedNoBank > 0 && (
+                            <p>
+                              <strong>{approvedNoBank}</strong> approved transaction{approvedNoBank === 1 ? " has" : "s have"} no bank account, so can't be posted.{" "}
+                              {severalBanks ? "The file covers several bank accounts and some aren't in the books under the same name." : "Choose the bank account above."}
+                            </p>
+                          )}
+                        </AlertDescription>
+                      </Alert>
+                    )}
+                    {!approvals && prepared.some((l) => l.inFile === "approved") && (
+                      <Alert><AlertDescription>This file has approvals, but the database update that uses them isn't installed yet. All lines will go to review.</AlertDescription></Alert>
+                    )}
+
                     {parsed && (parsed.zeroAmount ?? 0) > 0 && (
                       <p className="text-xs text-muted-foreground">
                         {parsed.zeroAmount} line{parsed.zeroAmount === 1 ? "" : "s"} with a $0.00 amount left out (nothing to record).
@@ -523,16 +647,22 @@ export function ImportStatementDialog({ open, onOpenChange, clientId, clientName
                             <TableHead className="text-right">In</TableHead>
                             <TableHead className="text-right">Out</TableHead>
                             <TableHead>Suggested category</TableHead>
+                            {(approvedCount > 0 || pendingInFile > 0) && <TableHead>In the file</TableHead>}
                           </TableRow>
                         </TableHeader>
                         <TableBody>
                           {prepared.slice(0, 50).map((l) => (
-                            <TableRow key={l.fingerprint}>
+                            <TableRow key={`${l.bankAccountId}:${l.fingerprint}`}>
                               <TableCell className="whitespace-nowrap">{l.date}</TableCell>
                               <TableCell className="max-w-[280px] truncate">{l.description}</TableCell>
                               <TableCell className="text-right font-mono">{l.direction === "in" ? formatMoney(l.cents) : ""}</TableCell>
                               <TableCell className="text-right font-mono">{l.direction === "out" ? formatMoney(l.cents) : ""}</TableCell>
                               <TableCell className={l.type === "needs_review" ? "text-yellow-700" : undefined}>{l.category}</TableCell>
+                              {(approvedCount > 0 || pendingInFile > 0) && (
+                                <TableCell className={l.inFile === "approved" ? "text-green-700" : "text-yellow-700"}>
+                                  {l.inFile === "approved" ? "Approved" : l.inFile === "pending" ? "Not approved" : ""}
+                                </TableCell>
+                              )}
                             </TableRow>
                           ))}
                         </TableBody>
@@ -546,7 +676,7 @@ export function ImportStatementDialog({ open, onOpenChange, clientId, clientName
                     <div className="flex justify-end gap-2">
                       <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Cancel</Button>
                       <Button onClick={importNow} disabled={saving || prepared.length === 0}>
-                        {saving ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> Importing…</> : `Import ${prepared.length} transactions`}
+                        {saving ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> Importing…</> : `Import ${prepared.length} transactions${willPost > 0 ? ` and post ${willPost} approved` : ""}`}
                       </Button>
                     </div>
                   </>

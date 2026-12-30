@@ -4,6 +4,7 @@
  * (20261218100000_bank_line_posting.sql); these helpers only describe them
  * for the screens.
  */
+import type { FileApproval } from "./fileApproval";
 import { parseMoney, toCents, type Cents } from "./money";
 
 export type BankLineStatus = "for_review" | "approved" | "excluded" | "matched";
@@ -38,6 +39,8 @@ export interface BankLine {
   reviewed_by: string | null;
   reviewed_at: string | null;
   exclude_reason: string | null;
+  /** What the imported file says about approval (worked out by the database). Missing until that update is installed. */
+  file_approval?: FileApproval;
   created_at: string;
 }
 
@@ -48,10 +51,42 @@ export const BANK_LINE_COLUMNS =
 
 export const STATUS_LABELS: Record<BankLineStatus, string> = {
   for_review: "For review",
-  approved: "In the books",
+  approved: "Approved",
   matched: "Matched",
   excluded: "Excluded",
 };
+
+type Workflow = { status?: BankLineStatus; file_approval?: FileApproval };
+
+/** In the books because the consolidated file it came from says it was approved. */
+export const isConsolidated = (l: Workflow) =>
+  (l.status === "approved" || l.status === "matched") && l.file_approval === "approved";
+
+/**
+ * Still waiting for a person: no category yet, or the imported file says it
+ * isn't approved. Same rule as the firm dashboard. `status` is missing on
+ * databases from before bank-line review.
+ */
+export const needsReview = (l: Workflow & { type: string }) =>
+  (l.status ?? "for_review") === "for_review" && (l.type === "needs_review" || l.file_approval === "pending");
+
+/**
+ * Where a line is in Import -> Validation -> Consolidated -> Approved -> Completed.
+ * All five are read from the line's one status, so they can't disagree.
+ */
+export function lineProgress(l: Workflow): [label: string, value: string][] {
+  const posted = l.status === "approved" || l.status === "matched";
+  if (l.status === "excluded") {
+    return [["Transaction", "Excluded"], ["Consolidation", "Not applicable"], ["Approval", "Not applicable"], ["Review", "Completed"], ["Processing", "Not posted"]];
+  }
+  return [
+    ["Transaction", isConsolidated(l) ? "Consolidated" : posted ? STATUS_LABELS[l.status!] : "For review"],
+    ["Consolidation", isConsolidated(l) ? "Completed" : posted ? "Not from a consolidated file" : "Not completed"],
+    ["Approval", posted ? "Approved" : l.file_approval === "approved" ? "Approved in the file, not posted yet" : "Pending"],
+    ["Review", posted ? "Completed" : "Needs review"],
+    ["Processing", posted ? "Processed" : "Not posted"],
+  ];
+}
 
 export const SOURCE_LABELS: Record<SuggestionSource, string> = {
   rule: "Rule",

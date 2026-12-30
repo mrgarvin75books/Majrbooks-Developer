@@ -7,6 +7,7 @@
  * a positive amount in cents and a direction ("in" = money received,
  * "out" = money paid). All money is handled as integer cents.
  */
+import { STATUS_KEYS, type ApprovalCells } from "./fileApproval";
 import type { Cents } from "./money";
 
 export type Cell = string | number | boolean | Date | null | undefined;
@@ -42,6 +43,24 @@ export interface ColumnMapping {
    * shows only month and day ("01/02"), as statement exports often do.
    */
   period?: number | null;
+  /**
+   * Optional status columns of a consolidated workbook. They decide whether a
+   * line is already approved; see fileApproval.ts.
+   */
+  approval?: number | null;
+  consolidation?: number | null;
+  review?: number | null;
+  /** A "Needs review?" column, where Yes means NOT reviewed. */
+  needsReview?: number | null;
+  transaction?: number | null;
+  processing?: number | null;
+  approvedBy?: number | null;
+  approvedOn?: number | null;
+  reference?: number | null;
+  /** Ledger (chart of accounts) account assigned in the workbook. */
+  account?: number | null;
+  /** Which bank account the line belongs to, in a file that covers several. */
+  bank?: number | null;
 }
 
 /** Reads a direction cell: Income/Credit/Deposit/In → "in"; Expense/Debit/Withdrawal/Out → "out". */
@@ -72,6 +91,10 @@ export interface ParsedLine {
   direction: "in" | "out";
   /** Category cells from the sheet, when the mapping names category columns. */
   sheet?: SheetCategoryCells;
+  /** What the file says about approval, when it has any status column. */
+  approval?: ApprovalCells;
+  /** The file's bank account cell. */
+  bank?: string;
 }
 
 export interface ParseResult {
@@ -94,6 +117,20 @@ const HEADER_PATTERNS = {
   credit: /credit|deposit|money in|paid in|receipts?$|^in$|received/,
 };
 
+const APPROVAL_HEADERS = {
+  approval: /^(approval( status)?|approved\??|is approved)$/,
+  consolidation: /^(consolidation( status)?|consolidated\??|is consolidated)$/,
+  review: /^(review( status)?|reviewed\??|is reviewed)$/,
+  needsReview: /^(needs?|to|for) (be )?review(ed)?\??$/,
+  transaction: /^(transaction |txn |trans\.? )?status$/,
+  processing: /^(processing|posting)( status)?$/,
+  approvedBy: /^(approved by|approver|approver name|approved by name)$/,
+  approvedOn: /^(approved|approval) (on|date)$|^date approved$/,
+  reference: /^(reference|ref)( ?(no\.?|number|#|id))?$|^transaction id$|^(receipt|invoice|document)( ?(no\.?|number|#))?$/,
+  account: /^(g\/?l|ledger|chart|coa|chart of accounts|general ledger|posting)( account)?( ?(name|number|no\.?|code|#))?$/,
+  bank: /^(bank|bank account|source account|bank\/card|bank or card)( ?name)?$|^account( name)?$/,
+};
+
 /** Finds the header row: the first of the top 25 rows that names a date and an amount/description column. */
 export function findHeaderRow(rows: Cell[][]): number {
   for (let i = 0; i < Math.min(rows.length, 25); i++) {
@@ -111,7 +148,9 @@ export function detectColumns(header: Cell[]): ColumnMapping {
     const i = cells.findIndex((c, idx) => c && !exclude.includes(idx) && re.test(c) && !/balance/.test(c));
     return i >= 0 ? i : null;
   };
-  const date = find(HEADER_PATTERNS.date);
+  // "Approved date" is when it was approved, not the transaction's date.
+  const approvedOn = find(APPROVAL_HEADERS.approvedOn);
+  const date = find(HEADER_PATTERNS.date, [approvedOn ?? -1]);
   const debit = find(HEADER_PATTERNS.debit, [date ?? -1]);
   const credit = find(HEADER_PATTERNS.credit, [date ?? -1, debit ?? -1]);
   const amount = debit !== null && credit !== null ? null : find(HEADER_PATTERNS.amount, [date ?? -1]);
@@ -140,6 +179,14 @@ export function detectColumns(header: Cell[]): ColumnMapping {
   const period = find(/^(month|period|year|statement( month| period| date)?|stmt( month| period)?|tax year)$/,
     [...taken, category ?? -1, treatment ?? -1, detail ?? -1, include ?? -1, directionCol ?? -1]);
 
+  // Status columns: only the ones the file has are added to the mapping.
+  const approvalCols: Partial<ColumnMapping> = approvedOn !== null ? { approvedOn } : {};
+  const claimed = [...taken, category ?? -1, treatment ?? -1, detail ?? -1, include ?? -1, directionCol ?? -1, period ?? -1, approvedOn ?? -1];
+  for (const key of ["approval", "consolidation", "review", "needsReview", "transaction", "processing", "approvedBy", "reference", "account", "bank"] as const) {
+    const i = find(APPROVAL_HEADERS[key], claimed);
+    if (i !== null) { approvalCols[key] = i; claimed.push(i); }
+  }
+
   return {
     date, description, amount,
     debit: amount === null ? debit : null,
@@ -147,6 +194,7 @@ export function detectColumns(header: Cell[]): ColumnMapping {
     category, treatment, detail, include,
     direction: directionCol,
     period,
+    ...approvalCols,
   };
 }
 
@@ -320,6 +368,36 @@ export function findYearHint(fileName: string, sheets: { rows: Cell[][] }[]): nu
   return null;
 }
 
+/**
+ * The status, approver, reference and account cells of one row, or undefined
+ * when the file has no status column. A blank status cell is kept as "": the
+ * column exists, so blank means "not done".
+ */
+function approvalCells(r: Cell[], map: ColumnMapping): ApprovalCells | undefined {
+  const text = (i: number | null | undefined) => {
+    if (i === null || i === undefined) return undefined;
+    const v = r[i];
+    return (v instanceof Date ? parseDateCell(v) ?? "" : String(v ?? "")).replace(/\s+/g, " ").trim().slice(0, 200);
+  };
+  const out: ApprovalCells = {};
+  for (const k of STATUS_KEYS) {
+    const v = text(map[k]);
+    if (v !== undefined) out[k] = v;
+  }
+  // "Needs review?" asks the opposite question. No (or blank) agrees with a finished
+  // review; anything else means it isn't finished, whatever the review column says.
+  const needs = text(map.needsReview);
+  if (needs !== undefined && !/^(no|n|false|)$/i.test(needs)) out.review = "Needs review";
+  else if (needs && out.review === undefined) out.review = "Completed";
+  if (!Object.keys(out).length) return undefined;
+  const by = text(map.approvedBy), on = text(map.approvedOn), reference = text(map.reference), account = text(map.account);
+  if (by) out.approved_by = by;
+  if (on) out.approved_on = on;
+  if (reference) out.reference = reference;
+  if (account) out.account = account;
+  return out;
+}
+
 export function parseLines(
   rows: Cell[][],
   headerRow: number,
@@ -393,6 +471,10 @@ export function parseLines(
     const cell = (i: number | null | undefined) => (i === null || i === undefined ? undefined : String(r[i] ?? "").trim() || undefined);
     const sheet: SheetCategoryCells = { category: cell(map.category), treatment: cell(map.treatment), detail: cell(map.detail), include: cell(map.include) };
     if (Object.values(sheet).some((v) => v !== undefined)) line.sheet = sheet;
+    const approval = approvalCells(r, map);
+    if (approval) line.approval = approval;
+    const bank = cell(map.bank);
+    if (bank) line.bank = bank.slice(0, 200);
     lines.push(line);
   }
   return { lines, errors, skipped, zeroAmount };
@@ -402,7 +484,7 @@ export function parseLines(
  * Workbooks often hold summaries (P&L, totals by month) next to the actual
  * transaction list. Picks the sheet that reads as the most transactions with
  * the automatic header / column detection; on a tie, the one that already
- * carries Schedule C categories, then fewer unreadable rows, then the
+ * carries Schedule C categories or approvals, then fewer unreadable rows, then the
  * earlier sheet. Returns null when no sheet yields
  * any transaction.
  */
@@ -416,7 +498,7 @@ export function pickTransactionSheet(
     const h = findHeaderRow(rows);
     const { lines, errors } = parseLines(rows, h, detectColumns(rows[h] ?? []), "negative_is_out", yearHint);
     if (!lines.length) continue;
-    const categorised = lines.filter((l) => l.sheet).length;
+    const categorised = lines.filter((l) => l.sheet || l.approval?.approval !== undefined).length;
     const better = !best
       || lines.length > best.count
       || (lines.length === best.count && categorised > best.categorised)

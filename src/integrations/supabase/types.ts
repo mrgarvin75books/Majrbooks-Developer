@@ -1043,6 +1043,8 @@ export type Database = {
           reviewed_by: string | null
           reviewed_at: string | null
           exclude_reason: string | null
+          import_approval: Json | null
+          file_approval: string | null
         }
         Insert: {
           amount: number
@@ -1072,6 +1074,7 @@ export type Database = {
           reviewed_by?: string | null
           reviewed_at?: string | null
           exclude_reason?: string | null
+          import_approval?: Json | null
         }
         Update: {
           amount?: number
@@ -1101,6 +1104,7 @@ export type Database = {
           reviewed_by?: string | null
           reviewed_at?: string | null
           exclude_reason?: string | null
+          import_approval?: Json | null
         }
         Relationships: []
       }
@@ -4726,6 +4730,9 @@ export type Database = {
         Args: { p_line_ids: string[]; p_account_id?: string | null; p_bank_account_id?: string | null }
         Returns: Json
       }
+      can_keep_books: { Args: { p_business_id: string }; Returns: boolean }
+      approve_imported_lines: { Args: { p_line_ids: string[]; p_bank_account_id?: string | null }; Returns: Json }
+      save_import_approvals: { Args: { p_import_id: string; p_lines: Json }; Returns: number }
       recategorize_bank_line: {
         Args: { p_line_id: string; p_account_id: string | null; p_reason: string; p_split?: Json | null }
         Returns: string
