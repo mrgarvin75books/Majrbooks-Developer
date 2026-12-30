@@ -63,6 +63,18 @@ await as(AC, () => q(`SELECT public.approve_bank_lines($1, $2)`, [[U("12")], sup
 const snapshot = async () => JSON.stringify(await q(`SELECT id, status, type, category, amount, journal_entry_id, updated_at FROM public.client_statement_transactions ORDER BY id`));
 const dash = async (year, uid = O) => (await as(uid, () => one(`SELECT public.firm_dashboard($1) AS r`, [year]))).r;
 ok((await dash(2024)).totals.needs_review === 2, "(the bug) before the update, a line already in the books still counts as needing review");
+const installSql = (f) => readFileSync(`${repo}/supabase/install/${f}.sql`, "utf8");
+const beforeTrial = await snapshot();
+const trial = await fails(() => db.exec(installSql("2027-01-02_consolidated_import_TRIAL_RUN")));
+await db.exec("ROLLBACK");
+ok(/^TRIAL RUN PASSED/.test(trial), "the trial run passes", trial);
+ok(beforeTrial === await snapshot() && (await one(`SELECT to_regprocedure('public.approve_imported_lines(uuid[], uuid)') IS NULL AS gone`)).gone
+  && (await one(`SELECT count(*)::int AS n FROM information_schema.columns WHERE column_name IN ('import_approval', 'file_approval')`)).n === 0, "and leaves nothing behind");
+{
+  const between = (t, a, b) => t.slice(t.indexOf(a), t.indexOf(b)).trim();
+  const start = "-- Approved lines from a consolidated Excel file are posted on import";
+  ok(between(installSql("2027-01-02_consolidated_import_TRIAL_RUN"), start, "DO $trial$") === between(installSql("2027-01-02_consolidated_import"), start, "\nCOMMIT;"), "the trial run tries exactly what the installer installs");
+}
 const before = await snapshot(), entriesBefore = (await one(`SELECT count(*)::int AS n FROM public.journal_entries`)).n;
 await db.exec(mig("20270102100000_consolidated_import")); await db.exec(mig("20270102100000_consolidated_import"));
 ok(before === await snapshot() && entriesBefore === (await one(`SELECT count(*)::int AS n FROM public.journal_entries`)).n, "installs twice; no existing line is changed and nothing is posted");
@@ -236,6 +248,32 @@ const h = await byDesc(C1, "HAND APPROVED");
 ok(h.type === "expense" && h.category === "Travel" && h.file_approval === null, "approving by hand also clears the 'needs review' type");
 for (const b of [B1, B2, B3]) { const i = await as(O, () => q(`SELECT * FROM public.ledger_integrity($1)`, [b])); ok(i.every((r) => r.ok), "ledger integrity holds", i.filter((r) => !r.ok)); }
 ok(/LINE_POSTED/.test(await fails(() => as(AC, () => q(`DELETE FROM public.client_statement_imports WHERE id = $1`, [r3.imp])))), "undoing an import with posted lines is still refused");
+
+// ---- The workbooks given to the owner ------------------------------------------------------------------
+const book = (f) => {
+  const wb = XLSX.read(readFileSync(`${repo}/docs/templates/${f}.xlsx`), { type: "buffer", cellDates: true });
+  const sheets = wb.SheetNames.map((name) => ({ name, rows: XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: true, defval: null, blankrows: false }) }));
+  return { sheets, best: lib.pickTransactionSheet(sheets)?.name };
+};
+const C5 = U("c5");
+await db.exec(`INSERT INTO public.clients (id, user_id, client_name, status) VALUES ('${C5}', '${O}', 'Practice', 'active')`);
+const B5 = await books(C5), p5 = await bank(B5, "Practice Checking");
+BANKS[C5] = [{ id: p5, name: "Practice Checking" }];
+const practice = book("MAJR-Practice-Import"), rows5 = practice.sheets.find((x) => x.name === "Transactions").rows;
+const practice1 = await importFile(C5, B5, rows5, { chosen: p5 });
+const st5 = (await q(`SELECT status FROM public.client_statement_transactions WHERE client_id = $1 ORDER BY txn_date`, [C5])).map((r) => r.status);
+ok(practice.best === "Transactions" && practice1.added === 6 && practice1.approved === 3 && st5.join() === "approved,approved,approved,for_review,for_review,for_review", "the practice workbook does what its last column says", [practice.best, practice1, st5]);
+const practice1b = await importFile(C5, B5, rows5, { chosen: p5 });
+ok(practice1b.added === 0 && practice1b.approved === 0, "and adds nothing the second time", practice1b);
+for (const l of await q(`SELECT id FROM public.client_statement_transactions WHERE client_id = $1 AND status = 'approved'`, [C5])) await as(AC, () => q(`SELECT public.unapprove_bank_line($1, 'practice')`, [l.id]));
+await as(AC, () => q(`DELETE FROM public.client_statement_imports WHERE id = $1`, [practice1.imp]));
+ok(await count(C5) === 0, "it can be cleaned up: unapprove the three lines, then undo the import");
+const template = book("MAJR-Consolidated-Import-Template");
+const tHead = template.sheets.find((x) => x.name === "Transactions").rows[0], tCats = template.sheets.find((x) => x.name === "Categories").rows.slice(1).map((r) => r[0]);
+ok(tHead.join() === rows5[0].slice(0, tHead.length).join(), "the blank template has the same headings");
+const everyCategory = [tHead, ...tCats.map((c, i) => ["4/1/2026", `EVERY CATEGORY ${i}`, i < 2 ? 700 + i : null, i < 2 ? null : 700 + i, c, "Practice Checking", "Approved", null, null, null])];
+const practice1c = await importFile(C5, B5, everyCategory, { chosen: p5, name: "template.xlsx" });
+ok(tCats.length === 30 && practice1c.approved === 30 && !practice1c.skipped.length, "every category in the template's list can be posted", practice1c);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

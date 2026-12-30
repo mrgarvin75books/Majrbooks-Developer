@@ -41,8 +41,13 @@ The rule exists in SQL (decides) and TypeScript (preview). Both are tested again
 Importing again adds nothing, and never takes an approved line back to review.
 
 ## Installing
-1. TEST project first: run the installer in the SQL Editor. Expected check: `new_columns 2, app_functions 2, internal_open 0, open_to_signed_out 0, lines_changed 0`.
-2. Production: same file, then publish the screens. The screens also work without the update; approvals are just not used.
+1. **Trial run**, without a test project: run `supabase/install/2027-01-02_consolidated_import_TRIAL_RUN.sql` in the production SQL Editor. It tries the whole update, compares every bank line before and after, then undoes everything. It ends in an error on purpose: `TRIAL RUN PASSED. Nothing was saved.` Any other message: stop.
+2. **Install**: run `supabase/install/2027-01-02_consolidated_import.sql`. Expected check: `new_columns 2, app_functions 2, internal_open 0, open_to_signed_out 0, lines_changed 0`.
+3. **Practice**: on the Vercel preview of this branch, add a client called "Practice", open its books, add a bank account called "Practice Checking", and import `docs/templates/MAJR-Practice-Import.xlsx`. 3 lines should be approved and consolidated and 3 left for review. Importing it again should add 0. The preview normally uses the production database, so use only the practice client.
+4. **Clean up**: unapprove the 3 lines, then Undo the import.
+5. **Publish**: merge the branch.
+
+The blank workbook to fill in is `docs/templates/MAJR-Consolidated-Import-Template.xlsx`.
 
 It is one transaction and changes, approves and posts **no** existing line. There is deliberately no bulk status update: old lines hold no proof of approval. To finish them, import the same workbook again. Saved lines are recognised, take the file's approvals and are posted; nothing is added twice.
 

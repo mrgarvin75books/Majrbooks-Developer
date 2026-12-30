@@ -1,8 +1,9 @@
 -- =============================================================================
 -- ONE-TIME INSTALL: approved lines from a consolidated Excel file
 --
--- Install this in the TEST project first. Open a SQL query (not a Logs query),
--- paste the whole file and run it once.
+-- Run 2027-01-02_consolidated_import_TRIAL_RUN.sql first: it tries this and saves
+-- nothing. Then open a SQL query (not a Logs query), paste the whole file and run
+-- it once.
 -- Needs 2026-12-18_bank_line_posting.sql, which production already has.
 -- Same content as supabase/migrations/20270102100000_consolidated_import.sql, in
 -- one transaction: if anything fails, nothing is saved. No existing transaction
