@@ -9,7 +9,7 @@ import { toIso, parseIso } from "@/lib/dateRanges";
 
 export type Severity = "low" | "moderate" | "high" | "critical";
 export type FindingStatus = "new" | "under_review" | "action_required" | "waiting_client" | "resolved" | "dismissed";
-export type FindingCategory = "cash_flow" | "profitability" | "expenses" | "receivables" | "payables" | "books_quality";
+export type FindingCategory = "cash_flow" | "profitability" | "expenses" | "receivables" | "payables" | "risk" | "books_quality";
 export type AreaStatus = "healthy" | "attention" | "warning" | "critical" | "not_enough_data";
 export type FiRole = "manage" | "work" | "view";
 
@@ -23,9 +23,9 @@ export const STATUS_LABEL: Record<FindingStatus, string> = {
 };
 export const isClosed = (s: string) => s === "resolved" || s === "dismissed";
 
-export const CATEGORIES: FindingCategory[] = ["cash_flow", "profitability", "expenses", "receivables", "payables", "books_quality"];
+export const CATEGORIES: FindingCategory[] = ["cash_flow", "profitability", "expenses", "receivables", "payables", "risk", "books_quality"];
 export const CATEGORY_LABEL: Record<FindingCategory, string> = {
-  cash_flow: "Cash flow", profitability: "Revenue and profit", expenses: "Expenses", receivables: "Receivables", payables: "Payables", books_quality: "Books quality",
+  cash_flow: "Cash flow", profitability: "Revenue and profit", expenses: "Expenses", receivables: "Receivables", payables: "Payables", risk: "Fraud and risk", books_quality: "Books quality",
 };
 export const AREA_LABEL: Record<AreaStatus, string> = {
   healthy: "Healthy", attention: "Needs attention", warning: "Warning", critical: "Critical", not_enough_data: "Not enough data",
@@ -53,7 +53,17 @@ export interface Finding {
   first_detected_at: string;
   last_detected_at: string;
   cleared_at: string | null;
+  /** Figures behind the alert; loaded only when one alert is opened. */
+  facts?: Record<string, unknown>;
 }
+
+/** Why an alert has its risk level, when the check explains it. */
+export function riskReasons(facts: Finding["facts"]): string[] {
+  const r = facts?.reasons;
+  return Array.isArray(r) ? r.filter((x): x is string => typeof x === "string") : [];
+}
+/** Checks of other areas that show a change in spending. */
+export const SPENDING_CHECKS = ["outflow_spike", "expense_increase", "category_spike", "payee_increase"];
 
 export interface MonthRow {
   month: string;

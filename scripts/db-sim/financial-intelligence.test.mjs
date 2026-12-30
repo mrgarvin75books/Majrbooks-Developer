@@ -88,6 +88,7 @@ if (process.env.DB_SIM_NEXT === "1") {
   await db.exec(`CREATE TABLE IF NOT EXISTS public.bills (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), user_id UUID, vendor_name TEXT, bill_number TEXT, amount NUMERIC, due_date DATE, status TEXT)`);
   await db.exec(mig("20261231100000_client_receivables_payables.sql"));
   await db.exec(`ALTER TABLE public.clients ADD COLUMN IF NOT EXISTS portal_user_id UUID`);
+  await db.exec(mig("20270102100000_risk_monitoring.sql"));
   await db.exec(mig("20270101100000_bank_connections.sql"));
 }
 const mk = async (owner, client) => (await as(owner, () => one(`SELECT public.ensure_client_books('${client}') AS id`))).id;

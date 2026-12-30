@@ -690,7 +690,14 @@ BEGIN
   END IF;
 
   -- ---- Customer invoices and vendor bills (don't need a ledger) -------------
-  v_done := v_done || public._fi_check_bank(v_run, p_business_id);
+  -- ---- Checks of the other updates, where installed (in any order) ---------
+  IF to_regprocedure('public._fi_check_bank(uuid,uuid)') IS NOT NULL THEN
+    EXECUTE 'SELECT $1 || public._fi_check_bank($2, $3)' INTO v_done USING v_done, v_run, p_business_id;
+  END IF;
+  IF to_regprocedure('public._fi_check_risk(uuid,uuid,date,jsonb)') IS NOT NULL THEN
+    EXECUTE 'SELECT $1 || public._fi_check_risk($2, $3, $4, $5)' INTO v_done USING v_done, v_run, p_business_id, p_as_of, s;
+  END IF;
+
   v_done := v_done || public._fi_check_arap(v_run, p_business_id, p_as_of, s, w.books_through);
 
   IF w.books_through IS NULL THEN

@@ -19,6 +19,7 @@ import { SettingsDialog } from "./SettingsDialog";
 const TABS = [
   ["/financial-intelligence", "Overview"],
   ["/financial-intelligence/alerts", "Alerts"],
+  ["/financial-intelligence/risk", "Fraud and risk"],
   ["/financial-intelligence/cash-flow", "Cash flow"],
   ["/financial-intelligence/expenses", "Expense analysis"],
   ["/financial-intelligence/receivables", "Receivables"],

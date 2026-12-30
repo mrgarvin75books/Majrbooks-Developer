@@ -129,7 +129,7 @@ export function useFinding(id: string | null) {
     queryKey: [KEY, "finding", id], enabled: !!id, retry,
     queryFn: async () => {
       const [f, ev, hist, recs] = await Promise.all([
-        supabase.from("fi_findings").select(FINDING_COLUMNS).eq("id", id as string).maybeSingle(),
+        supabase.from("fi_findings").select(`${FINDING_COLUMNS}, facts`).eq("id", id as string).maybeSingle(),
         supabase.from("fi_finding_evidence").select("*").eq("finding_id", id as string).order("sort"),
         supabase.from("fi_finding_events").select("*").eq("finding_id", id as string).order("created_at", { ascending: false }),
         supabase.from("fi_recommendations").select("*").eq("finding_id", id as string).order("created_at", { ascending: false }),

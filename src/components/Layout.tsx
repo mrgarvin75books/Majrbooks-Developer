@@ -684,6 +684,7 @@ const Layout = ({ children }: LayoutProps) => {
           subItems: [
             { path: "/financial-intelligence", label: "Overview" },
             { path: "/financial-intelligence/alerts", label: "Alerts" },
+            { path: "/financial-intelligence/risk", label: "Fraud and risk" },
             { path: "/financial-intelligence/cash-flow", label: "Cash flow" },
             { path: "/financial-intelligence/expenses", label: "Expense analysis" },
             { path: "/financial-intelligence/receivables", label: "Receivables" },
