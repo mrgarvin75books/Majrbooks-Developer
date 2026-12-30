@@ -1,7 +1,7 @@
 /**
  * What an imported spreadsheet says about a line's approval.
  *
- * The database decides (file_approval_of in 20270102100000_consolidated_import.sql);
+ * The database decides (file_approval_of in 20270102110000_consolidated_import.sql);
  * this is the same rule for the import preview. Both are tested against
  * scripts/db-sim/file-approval-cases.json.
  */

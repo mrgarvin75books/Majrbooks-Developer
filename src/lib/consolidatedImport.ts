@@ -119,7 +119,7 @@ export function reasonCounts(skipped: { reason: string }[]): [reason: string, co
 }
 
 let installed = false;
-/** Whether the database has the consolidated-import update (20270102100000). Screens work without it. */
+/** Whether the database has the consolidated-import update (20270102110000). Screens work without it. */
 export async function fileApprovalInstalled(db: SupabaseClient): Promise<boolean> {
   if (!installed) installed = !(await db.from("client_statement_transactions").select("file_approval").limit(1)).error;
   return installed;

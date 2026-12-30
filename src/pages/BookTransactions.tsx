@@ -29,11 +29,16 @@ import { AccountPicker, accountLabel, type PickerAccount } from "@/components/ba
 import {
   emptyRule, HistoryDialog, MatchDialog, ReasonDialog, RulesDialog, SplitDialog, type RuleDraft,
 } from "@/components/bank/BankLineDialogs";
+import { BulkApproveDialog } from "@/components/bank/BulkApproveDialog";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { downloadCsv } from "@/lib/csv";
 import { formatMoney, toCents } from "@/lib/money";
 import {
   BANK_LINE_COLUMNS, confidenceLabel, isConsolidated, lineProgress, readyToApprove, SOURCE_LABELS, STATUS_LABELS, type BankLine, type SplitPart,
 } from "@/lib/bankLines";
+import type { BulkLine } from "@/lib/bulkApprove";
 import { approveImportedLines, fileApprovalInstalled, reasonCounts } from "@/lib/consolidatedImport";
 
 type Tab = "for_review" | "posted" | "consolidated" | "excluded" | "all";
@@ -56,6 +61,28 @@ const suggestedThisSession = new Set<string>();
 /** Text safe to put inside a PostgREST or() filter. */
 const searchTerm = (s: string) => s.replace(/[,()%*\\:"']/g, " ").trim().slice(0, 100);
 
+/** The parts of a query the page's filters use; each returns the same query. */
+interface Filterable<Q> {
+  is(column: string, value: null): Q;
+  eq(column: string, value: string): Q;
+  gte(column: string, value: string): Q;
+  lte(column: string, value: string): Q;
+  or(filter: string): Q;
+}
+
+function withFilters<Q>(query: Q, filters: Filters): Q {
+  let q = query as Q & Filterable<Q & Filterable<Q>>;
+  if (filters.bank === "none") q = q.is("bank_account_id", null) as typeof q;
+  else if (filters.bank !== ANY) q = q.eq("bank_account_id", filters.bank) as typeof q;
+  if (filters.direction !== ANY) q = q.eq("direction", filters.direction) as typeof q;
+  if (filters.from) q = q.gte("txn_date", filters.from) as typeof q;
+  if (filters.to) q = q.lte("txn_date", filters.to) as typeof q;
+  if (filters.category) q = q.or(`account_id.eq.${filters.category},suggested_account_id.eq.${filters.category}`) as typeof q;
+  const term = searchTerm(filters.search);
+  if (term) q = q.or(`description.ilike.%${term}%,payee.ilike.%${term}%`) as typeof q;
+  return q;
+}
+
 const BookTransactions = () => {
   const { books, canKeepBooks } = useBooks();
   const { toast } = useToast();
@@ -68,6 +95,9 @@ const BookTransactions = () => {
   const [limit, setLimit] = useState(PAGE);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkAccount, setBulkAccount] = useState<string | null>(null);
+  const [bulkBank, setBulkBank] = useState<string | null>(null);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [confirmTransfer, setConfirmTransfer] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [finishBank, setFinishBank] = useState<string | null>(null);
@@ -132,14 +162,7 @@ const BookTransactions = () => {
       else if (tab === "posted") q = q.in("status", ["approved", "matched"]);
       else if (tab === "consolidated") q = q.in("status", ["approved", "matched"]).eq("file_approval", "approved");
       else if (tab === "excluded") q = q.eq("status", "excluded");
-      if (filters.bank === "none") q = q.is("bank_account_id", null);
-      else if (filters.bank !== ANY) q = q.eq("bank_account_id", filters.bank);
-      if (filters.direction !== ANY) q = q.eq("direction", filters.direction);
-      if (filters.from) q = q.gte("txn_date", filters.from);
-      if (filters.to) q = q.lte("txn_date", filters.to);
-      if (filters.category) q = q.or(`account_id.eq.${filters.category},suggested_account_id.eq.${filters.category}`);
-      const term = searchTerm(filters.search);
-      if (term) q = q.or(`description.ilike.%${term}%,payee.ilike.%${term}%`);
+      q = withFilters(q, filters);
       const { data, error, count } = await q.order("txn_date", { ascending: false }).order("created_at", { ascending: false }).range(0, limit - 1);
       if (error) throw error;
       return { rows: (data ?? []) as unknown as BankLine[], total: count ?? 0 };
@@ -168,9 +191,24 @@ const BookTransactions = () => {
     return true;
   };
 
-  const approve = async (ids: string[], accountId: string | null = null) => {
+  /** Every line under review that fits the filters, not only the ones on screen. */
+  const loadForReview = async (): Promise<BulkLine[]> => {
+    const columns = "id, txn_date, description, payee, amount, direction, bank_account_id, suggested_account_id, suggestion_source, suggestion_confidence, split"
+      + ((await fileApprovalInstalled(supabase)) ? ", file_approval" : "");
+    const all: BulkLine[] = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await withFilters(supabase.from("client_statement_transactions").select(columns)
+        .eq("business_id", businessId!).eq("status", "for_review"), filters)
+        .order("txn_date", { ascending: false }).order("id").range(from, from + 999);
+      if (error) throw error;
+      all.push(...((data ?? []) as unknown as BulkLine[]));
+      if (!data || data.length < 1000) return all;
+    }
+  };
+
+  const approve = async (ids: string[], accountId: string | null = null, bankAccountId: string | null = null) => {
     setBusy("approve");
-    const { data, error } = await supabase.rpc("approve_bank_lines", { p_line_ids: ids, p_account_id: accountId });
+    const { data, error } = await supabase.rpc("approve_bank_lines", { p_line_ids: ids, p_account_id: accountId, p_bank_account_id: bankAccountId });
     setBusy(null);
     if (error) { fail("Nothing was approved", error); return; }
     const r = data as { approved: number; skipped: { id: string; reason: string }[] };
@@ -180,6 +218,7 @@ const BookTransactions = () => {
       description: r.skipped.length ? `${r.skipped.length} skipped: ${reasons}.` : undefined,
     });
     setBulkAccount(null);
+    setBulkBank(null);
     await refresh();
   };
 
@@ -247,7 +286,9 @@ const BookTransactions = () => {
 
   const selectedRows = rows.filter((l) => selected.has(l.id));
   const selReview = selectedRows.filter((l) => l.status === "for_review");
-  const selReady = selReview.filter(readyToApprove);
+  const selNoBank = selReview.filter((l) => !l.bank_account_id).length;
+  const selReady = selReview.filter((l) => readyToApprove({ ...l, bank_account_id: l.bank_account_id ?? bulkBank }));
+  const approveAllAs = () => approve(selReview.map((l) => l.id), bulkAccount, bulkBank);
   const selExcluded = selectedRows.filter((l) => l.status === "excluded");
   const allSelected = rows.length > 0 && rows.every((l) => selected.has(l.id));
   const s = summaryQ.data;
@@ -289,7 +330,7 @@ const BookTransactions = () => {
                 {s!.for_review_without_bank_account} line{s!.for_review_without_bank_account === 1 ? " has" : "s have"} no bank account yet.
                 {bankAccounts.length === 0
                   ? <> Add the client's bank account on the <Link className="underline" to="/bank-accounts">Bank accounts</Link> page first.</>
-                  : <> Choose one in the Bank account column (or filter by “No bank account”) before approving.</>}
+                  : <> Use Approve by category to choose one for many at once.</>}
               </AlertDescription></Alert>
             )}
 
@@ -315,6 +356,9 @@ const BookTransactions = () => {
 
             <div className="flex flex-wrap items-center gap-2">
               <Button onClick={() => setImportOpen(true)} disabled={!clientId}><Upload className="mr-2 h-4 w-4" /> Import statement</Button>
+              {canKeepBooks && (
+                <Button onClick={() => setBulkOpen(true)} disabled={!s?.by_status?.for_review}><CheckCheck className="mr-2 h-4 w-4" /> Approve by category</Button>
+              )}
               <Button variant="outline" onClick={runSuggestions} disabled={busy === "suggest"}>
                 {busy === "suggest" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />} Refresh suggestions
               </Button>
@@ -366,13 +410,19 @@ const BookTransactions = () => {
                     <span className="font-medium">{selected.size} selected</span>
                     {canKeepBooks && selReview.length > 0 && (
                       <>
-                        <Button size="sm" disabled={!selReady.length || busy === "approve"} onClick={() => approve(selReady.map((l) => l.id))}>
+                        {selNoBank > 0 && (
+                          <Select value={bulkBank ?? ""} onValueChange={setBulkBank}>
+                            <SelectTrigger className="h-9 w-60" aria-label="Bank account for selected lines without one"><SelectValue placeholder={`Bank account for ${selNoBank}`} /></SelectTrigger>
+                            <SelectContent>{bankAccounts.filter((a) => a.is_active).map((a) => <SelectItem key={a.id} value={a.id}>Bank: {a.name}</SelectItem>)}</SelectContent>
+                          </Select>
+                        )}
+                        <Button size="sm" disabled={!selReady.length || busy === "approve"} onClick={() => approve(selReady.map((l) => l.id), null, bulkBank)}>
                           {busy === "approve" ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : <CheckCheck className="mr-1 h-4 w-4" />}
                           Approve {selReady.length} with their categories
                         </Button>
-                        <div className="w-56"><AccountPicker accounts={accounts} value={bulkAccount} onChange={setBulkAccount} placeholder="…or approve all as" aria-label="Approve all as category" /></div>
-                        <Button size="sm" variant="outline" disabled={!bulkAccount || busy === "approve"}
-                          onClick={() => approve(selReview.map((l) => l.id), bulkAccount)}>Approve {selReview.length} as this</Button>
+                        <div className="w-56"><AccountPicker accounts={accounts} value={bulkAccount} onChange={setBulkAccount} placeholder="…or change all to category" aria-label="Change all to category" /></div>
+                        <Button size="sm" variant="outline" disabled={!bulkAccount || (selNoBank > 0 && !bulkBank) || busy === "approve"}
+                          onClick={() => (byId.get(bulkAccount!)?.is_bank_account ? setConfirmTransfer(true) : approveAllAs())}>Approve {selReview.length} in this category</Button>
                         <Button size="sm" variant="outline" onClick={() => setExcludeIds(selReview.map((l) => l.id))}>Exclude</Button>
                       </>
                     )}
@@ -466,6 +516,23 @@ const BookTransactions = () => {
           throw new Error("not saved");
         }
       }} />
+      <BulkApproveDialog open={bulkOpen} onOpenChange={setBulkOpen} booksName={books?.name ?? ""} accounts={accounts} loadLines={loadForReview}
+        filtered={JSON.stringify(filters) !== JSON.stringify(noFilters)} onApproved={refresh} />
+      <AlertDialog open={confirmTransfer} onOpenChange={setConfirmTransfer}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Post {selReview.length} as transfers?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {accountLabel(byId.get(bulkAccount ?? ""))} is a bank account, not an income or expense category. These lines would be posted as money
+              moved to or from it, and their own categories would not be used.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={approveAllAs}>Post as transfers</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <MatchDialog line={matchLine} onOpenChange={(o) => !o && setMatchLine(null)} onMatched={refresh} />
       <HistoryDialog line={historyLine} accounts={accounts} onOpenChange={(o) => !o && setHistoryLine(null)} />
       <ReasonDialog open={!!recatLine} onOpenChange={(o) => !o && setRecatLine(null)} title="Change category"

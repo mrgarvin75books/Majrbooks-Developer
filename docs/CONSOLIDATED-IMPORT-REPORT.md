@@ -1,6 +1,6 @@
 # Consolidated Excel import: approved lines are posted on import
 
-Migration: `supabase/migrations/20270102100000_consolidated_import.sql` · Installer: `supabase/install/2027-01-02_consolidated_import.sql` · **Not installed anywhere yet.**
+Migration: `supabase/migrations/20270102110000_consolidated_import.sql` · Installer: `supabase/install/2027-01-02_consolidated_import.sql` · **Not installed anywhere yet.**
 
 ## Why approved lines still said "Needs review"
 1. **The importer never read approvals.** `statementImport.ts` knew dates, amounts and categories. An "Approval Status" column was ignored.

@@ -5,7 +5,7 @@
 -- nothing. Then open a SQL query (not a Logs query), paste the whole file and run
 -- it once.
 -- Needs 2026-12-18_bank_line_posting.sql, which production already has.
--- Same content as supabase/migrations/20270102100000_consolidated_import.sql, in
+-- Same content as supabase/migrations/20270102110000_consolidated_import.sql, in
 -- one transaction: if anything fails, nothing is saved. No existing transaction
 -- is approved, posted or changed. Install it BEFORE the new screens go live.
 --

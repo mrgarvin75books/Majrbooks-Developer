@@ -2,7 +2,7 @@
 /**
  * Consolidated Excel import, end to end against an in-memory Postgres: a real
  * .xlsx is read by the app's own code (src/lib), saved the way the import
- * dialog saves it, and posted by 20270102100000_consolidated_import.sql.
+ * dialog saves it, and posted by 20270102110000_consolidated_import.sql.
  *
  *   node scripts/db-sim/consolidated-import.test.mjs
  */
@@ -40,7 +40,7 @@ INSERT INTO public.profiles (id, full_name, email, business_name) VALUES ('${O}'
 INSERT INTO public.app_user_roles (user_id, role) VALUES ('${O}', 'user'), ('${X}', 'user');`);
 for (const f of ["20261105100000_phase2_businesses", "20261105110000_phase2_ledger_engine", "20261106100000_phase1_dashboard_permissions", "20261107100000_client_statement_transactions",
   "20261110100000_fix_client_statement_owner_trigger", "20261212100000_firm_workspace", "20261217090000_firm_books_after_ledger", "20261217100000_client_books"]) await db.exec(mig(f));
-ok((await fails(() => db.exec(mig("20270102100000_consolidated_import")))).includes("install 20261218100000"), "refuses to install before bank line posting");
+ok((await fails(() => db.exec(mig("20270102110000_consolidated_import")))).includes("install 20261218100000"), "refuses to install before bank line posting");
 await db.exec(mig("20261218100000_bank_line_posting"));
 await db.exec(`
 INSERT INTO public.team_members (owner_id, user_id, email, first_name, last_name, role, invite_accepted_at) VALUES
@@ -76,7 +76,7 @@ ok(beforeTrial === await snapshot() && (await one(`SELECT to_regprocedure('publi
   ok(between(installSql("2027-01-02_consolidated_import_TRIAL_RUN"), start, "DO $trial$") === between(installSql("2027-01-02_consolidated_import"), start, "\nCOMMIT;"), "the trial run tries exactly what the installer installs");
 }
 const before = await snapshot(), entriesBefore = (await one(`SELECT count(*)::int AS n FROM public.journal_entries`)).n;
-await db.exec(mig("20270102100000_consolidated_import")); await db.exec(mig("20270102100000_consolidated_import"));
+await db.exec(mig("20270102110000_consolidated_import")); await db.exec(mig("20270102110000_consolidated_import"));
 ok(before === await snapshot() && entriesBefore === (await one(`SELECT count(*)::int AS n FROM public.journal_entries`)).n, "installs twice; no existing line is changed and nothing is posted");
 ok((await dash(2024)).totals.needs_review === 1, "after it, only the line still waiting counts");
 
