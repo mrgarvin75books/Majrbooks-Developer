@@ -78,6 +78,7 @@ import { GlobalSearch } from "@/components/layout/GlobalSearch";
 import { businessNav, filterNav, practiceNav } from "@/components/layout/navigation";
 import { useCurrentBusiness } from "@/hooks/useCurrentBusiness";
 import { usePermissions } from "@/hooks/usePermissions";
+import { useAiOn } from "@/hooks/useAiInsights";
 import {
   DndContext,
   closestCenter,
@@ -242,6 +243,7 @@ const SortableItem = ({
 };
 
 const Layout = ({ children }: LayoutProps) => {
+  const aiOn = useAiOn();
   const { signOut, user, subscriptionTier, subscribed, isTrial, trialDaysRemaining, isAdmin, isClient, isStaff, isOwner, loading, firm } = useAuth();
   const { hasModuleAccess } = usePermissions();
   const location = useLocation();
@@ -690,6 +692,7 @@ const Layout = ({ children }: LayoutProps) => {
             { path: "/financial-intelligence/receivables", label: "Receivables" },
             { path: "/financial-intelligence/payables", label: "Payables" },
             { path: "/financial-intelligence/health", label: "Financial health" },
+            ...(aiOn ? [{ path: "/financial-intelligence/insights", label: "AI insights" }] : []),
           ],
         },
       ],
