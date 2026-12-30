@@ -96,3 +96,6 @@ verify_jwt = false
 
 [functions.bank-sync-due]
 verify_jwt = false
+
+[functions.financial-insights]
+verify_jwt = true
