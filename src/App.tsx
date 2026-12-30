@@ -67,6 +67,7 @@ import FiReceivables from "./pages/financial-intelligence/Receivables";
 import FiPayables from "./pages/financial-intelligence/Payables";
 import FiBankConnections from "./pages/financial-intelligence/BankConnections";
 import ClientBanks from "./pages/ClientBanks";
+import FiRisk from "./pages/financial-intelligence/Risk";
 import FiHealth from "./pages/financial-intelligence/Health";
 import ClientStatements from "./pages/ClientStatements";
 import BillingArrangements from "./pages/BillingArrangements";
@@ -258,6 +259,7 @@ const App = () => (
               <Route path="/financial-intelligence/receivables" element={<FiReceivables />} />
               <Route path="/financial-intelligence/payables" element={<FiPayables />} />
               <Route path="/financial-intelligence/banks" element={<FiBankConnections />} />
+              <Route path="/financial-intelligence/risk" element={<FiRisk />} />
               <Route path="/financial-intelligence/health" element={<FiHealth />} />
               <Route path="/financial-dashboard" element={<FinancialDashboard />} />
               <Route path="/tasks" element={<Tasks />} />

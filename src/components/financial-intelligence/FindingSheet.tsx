@@ -14,7 +14,7 @@ import { ledgerErrorMessage } from "@/hooks/useCurrentBusiness";
 import { useAssignees, useFiAction, useFinding } from "@/hooks/useFinancialIntelligence";
 import { formatMoney, toCents } from "@/lib/money";
 import { formatIsoDate } from "@/lib/reportPeriods";
-import { CATEGORY_LABEL, SEVERITY_LABEL, STATUSES, STATUS_LABEL, isClosed, type FindingStatus, type FiRole, type Severity } from "@/lib/financialIntelligence";
+import { CATEGORY_LABEL, SEVERITY_LABEL, STATUSES, STATUS_LABEL, isClosed, riskReasons, type FindingStatus, type FiRole, type Severity } from "@/lib/financialIntelligence";
 import { SeverityBadge } from "./badges";
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
@@ -137,6 +137,11 @@ export function FindingSheet({ id, onClose, role, clientName }: {
                   <Answer q="Why it matters">{f.why_it_matters}</Answer>
                   <Answer q="Possible financial impact">{f.possible_impact}</Answer>
                   <Answer q="What to do">{f.staff_action}</Answer>
+                  {riskReasons(f.facts).length > 0 && (
+                    <Answer q={`Why the risk level is ${SEVERITY_LABEL[f.severity].toLowerCase()}`}>
+                      <ul className="list-disc space-y-1 pl-5">{riskReasons(f.facts).map((r) => <li key={r}>{r}</li>)}</ul>
+                    </Answer>
+                  )}
                 </dl>
 
                 {q.data!.evidence.length > 0 && (

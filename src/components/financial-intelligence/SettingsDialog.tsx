@@ -20,6 +20,9 @@ const GROUPS: { title: string; fields: [key: string, label: string][] }[] = [
     ["category_spike_ratio", "Expense category, times the usual"], ["payee_rise_pct", "Regular payment increase (%)"], ["min_amount", "Ignore differences under ($)"]] },
   { title: "Receivables and payables", fields: [
     ["late_payer_days", "Customer pays late, on average (days)"], ["customer_share_pct", "One customer owes at least (%)"], ["bills_ahead_days", "Compare cash with bills due in (days)"]] },
+  { title: "Fraud and risk", fields: [
+    ["risk_days", "Look at the last (days)"], ["risk_min_amount", "Ignore transactions under ($)"], ["duplicate_days", "Possible duplicate within (days)"],
+    ["unusual_times", "Unusual payment, times the usual"], ["new_payee_amount", "Large payment to a new payee ($)"], ["cash_amount", "Cash taken out, at least ($)"]] },
   { title: "Books quality", fields: [
     ["books_behind_days", "Books are behind after (days)"], ["review_days", "Bank lines unreviewed for (days)"],
     ["undeposited_days", "Undeposited funds older than (days)"], ["reconcile_days", "Not reconciled for (days)"]] },
