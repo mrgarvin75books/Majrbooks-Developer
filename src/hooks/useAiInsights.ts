@@ -19,7 +19,7 @@ export interface Insight {
 export function useAiOn(): boolean {
   const { user } = useAuth();
   return useQuery({
-    queryKey: ["fi-ai-on", user?.id], enabled: !!user, retry, staleTime: Infinity,
+    queryKey: ["fi-ai-on", user?.id], enabled: !!user, retry, staleTime: 60_000,
     queryFn: async () => {
       const { data, error } = await supabase.rpc("fi_ai_on");
       if (error) throw error;
