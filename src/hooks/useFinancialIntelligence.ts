@@ -63,9 +63,15 @@ export function useExpenses(businessId: string | null, range: { from: string; to
   return useQuery({
     queryKey: [KEY, "expenses", businessId, range?.from, range?.to], enabled: !!businessId && !!range, retry,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc("fi_expenses", { p_business_id: businessId as string, p_from: range!.from, p_to: range!.to });
-      if (error) throw error;
-      return (data ?? []) as ExpenseRow[];
+      // The API returns at most 1,000 rows at a time; long periods have more.
+      const all: ExpenseRow[] = [];
+      for (;;) {
+        const { data, error } = await supabase.rpc("fi_expenses", { p_business_id: businessId as string, p_from: range!.from, p_to: range!.to })
+          .order("month").order("account_id").range(all.length, all.length + 999);
+        if (error) throw error;
+        all.push(...((data ?? []) as ExpenseRow[]));
+        if ((data?.length ?? 0) < 1000) return all;
+      }
     },
   });
 }

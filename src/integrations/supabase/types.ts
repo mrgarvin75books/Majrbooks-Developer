@@ -56,6 +56,7 @@ export type Database = {
           entry_id: string | null
           bank_line_id: string | null
           account_id: string | null
+          document_id?: string | null
           label: string
           item_date: string | null
           amount: number | null
@@ -4552,6 +4553,16 @@ export type Database = {
       }
     }
     Functions: {
+      arap_list: { Args: { p_business_id: string; p_kind: string; p_closed?: boolean }; Returns: Json }
+      arap_document: { Args: { p_document_id: string }; Returns: Json }
+      arap_save: {
+        Args: { p_business_id: string; p_kind: string; p_party: string; p_number: string; p_doc_date: string; p_due_date: string | null; p_amount: number; p_memo?: string; p_document_id?: string }
+        Returns: string
+      }
+      arap_void: { Args: { p_document_id: string; p_reason: string }; Returns: undefined }
+      arap_add_payment: { Args: { p_document_id: string; p_amount: number; p_paid_on?: string; p_kind?: string; p_bank_line_id?: string; p_note?: string }; Returns: string }
+      arap_remove_payment: { Args: { p_payment_id: string }; Returns: undefined }
+      arap_import: { Args: { p_business_id: string; p_kind: string; p_rows: Json; p_dry_run?: boolean }; Returns: Json }
       fi_overview: { Args: { p_business_id: string }; Returns: Json }
       fi_portfolio: {
         Args: Record<string, never>

@@ -20,6 +20,8 @@ const TABS = [
   ["/financial-intelligence/alerts", "Alerts"],
   ["/financial-intelligence/cash-flow", "Cash flow"],
   ["/financial-intelligence/expenses", "Expense analysis"],
+  ["/financial-intelligence/receivables", "Receivables"],
+  ["/financial-intelligence/payables", "Payables"],
   ["/financial-intelligence/health", "Financial health"],
 ] as const;
 
@@ -104,7 +106,7 @@ export function FiShell({ title, description, children, filters, businessId, ove
             {error ? (
               <Alert variant="destructive"><AlertCircle className="h-4 w-4" /><AlertDescription>
                 {isNotInstalled(error)
-                  ? "Financial Intelligence needs the database update 2026-12-30_financial_intelligence.sql. Ask your administrator to install it."
+                  ? "This page needs a database update that isn't installed yet. Ask your administrator to run the newest files in supabase/install."
                   : ledgerErrorMessage(error)}
               </AlertDescription></Alert>
             ) : children}

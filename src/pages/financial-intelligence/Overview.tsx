@@ -9,20 +9,17 @@ import { FiShell } from "@/components/financial-intelligence/FiShell";
 import { AreaBadge, SeverityBadge } from "@/components/financial-intelligence/badges";
 import { InOutChart, TrendChart } from "@/components/financial-intelligence/charts";
 import { FindingsList } from "@/components/financial-intelligence/FindingsList";
+import { Tile } from "@/components/financial-intelligence/Tile";
 import { PeriodFilter, useFiPeriod } from "@/components/financial-intelligence/PeriodFilter";
 import { useAlertSheet } from "@/components/financial-intelligence/useAlertSheet";
 import { formatMoney, toCents } from "@/lib/money";
 import { formatIsoDate } from "@/lib/reportPeriods";
 import { CATEGORY_LABEL, SEVERITIES, groupMonths, monthLabel } from "@/lib/financialIntelligence";
 
-function Tile({ label, value, note }: { label: string; value: string | null; note?: string }) {
-  return (
-    <div className="bg-card p-4 sm:p-5">
-      <p className="text-sm text-muted-foreground">{label}</p>
-      <p className="mt-1 text-2xl font-semibold">{value ?? "—"}</p>
-      {note && <p className="mt-1 text-xs text-muted-foreground">{note}</p>}
-    </div>
-  );
+/** Tracked invoices or bills when there are any, otherwise the ledger balance. */
+function owed(tracked: { open: number; overdue: number } | null | undefined, ledger: number | null, note: string) {
+  if (tracked) return { value: formatMoney(toCents(tracked.open)), note: toCents(tracked.overdue) > 0 ? `${formatMoney(toCents(tracked.overdue))} past due` : "Nothing past due" };
+  return ledger === null ? { value: null, note: "None entered yet" } : { value: formatMoney(toCents(ledger)), note: `${note}, per the ledger` };
 }
 
 const Overview = () => {
@@ -52,8 +49,8 @@ const Overview = () => {
               <Tile label="Revenue" value={last ? formatMoney(last.revenue) : null} note={lastName} />
               <Tile label="Expenses" value={last ? formatMoney(last.expenses) : null} note={lastName} />
               <Tile label="Net profit" value={last ? formatMoney(last.netProfit) : null} note={lastName} />
-              <Tile label="Receivable" value={o.receivable === null ? null : formatMoney(toCents(o.receivable))} note={o.receivable === null ? "Not recorded in these books" : "Owed by customers"} />
-              <Tile label="Payable" value={o.payable === null ? null : formatMoney(toCents(o.payable))} note={o.payable === null ? "Not recorded in these books" : "Owed to suppliers"} />
+              <Tile label="Receivable" {...owed(o.arap?.invoice, o.receivable, "Owed by customers")} />
+              <Tile label="Payable" {...owed(o.arap?.bill, o.payable, "Owed to vendors")} />
             </CardContent>
           </Card>
 

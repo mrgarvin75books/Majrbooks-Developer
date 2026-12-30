@@ -275,6 +275,8 @@ export const practiceNav: NavSection[] = [
           { label: "Alerts and recommendations", path: "/financial-intelligence/alerts" },
           { label: "Cash flow intelligence", path: "/financial-intelligence/cash-flow" },
           { label: "Expense analysis", path: "/financial-intelligence/expenses" },
+          { label: "Client receivables", path: "/financial-intelligence/receivables" },
+          { label: "Client payables", path: "/financial-intelligence/payables" },
           { label: "Financial health", path: "/financial-intelligence/health" },
         ],
       },

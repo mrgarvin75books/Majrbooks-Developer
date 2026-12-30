@@ -150,6 +150,8 @@ export function FindingSheet({ id, onClose, role, clientName }: {
                               {e.kind === "entry" && e.entry_id
                                 ? <button type="button" className="text-left underline-offset-2 hover:underline" onClick={() => setEntry(e.entry_id)}>{e.label}</button>
                                 : e.kind === "account" && e.account_id ? <Link className="underline-offset-2 hover:underline" to={`/accounts/${e.account_id}/register`}>{e.label}</Link>
+                                : e.kind === "document" && e.document_id ? <Link className="underline-offset-2 hover:underline" to={f.client_id
+                                    ? `/financial-intelligence/${f.category === "payables" ? "payables" : "receivables"}?doc=${e.document_id}` : f.category === "payables" ? "/expenses" : `/invoice/${e.document_id}`}>{e.label}</Link>
                                 : e.label}
                             </TableCell>
                             <TableCell className="whitespace-nowrap py-2 text-muted-foreground">{e.item_date ? formatIsoDate(e.item_date) : ""}</TableCell>

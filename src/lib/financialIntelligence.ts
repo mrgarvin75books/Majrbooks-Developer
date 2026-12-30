@@ -9,7 +9,7 @@ import { toIso, parseIso } from "@/lib/dateRanges";
 
 export type Severity = "low" | "moderate" | "high" | "critical";
 export type FindingStatus = "new" | "under_review" | "action_required" | "waiting_client" | "resolved" | "dismissed";
-export type FindingCategory = "cash_flow" | "profitability" | "expenses" | "books_quality";
+export type FindingCategory = "cash_flow" | "profitability" | "expenses" | "receivables" | "payables" | "books_quality";
 export type AreaStatus = "healthy" | "attention" | "warning" | "critical" | "not_enough_data";
 export type FiRole = "manage" | "work" | "view";
 
@@ -23,9 +23,9 @@ export const STATUS_LABEL: Record<FindingStatus, string> = {
 };
 export const isClosed = (s: string) => s === "resolved" || s === "dismissed";
 
-export const CATEGORIES: FindingCategory[] = ["cash_flow", "profitability", "expenses", "books_quality"];
+export const CATEGORIES: FindingCategory[] = ["cash_flow", "profitability", "expenses", "receivables", "payables", "books_quality"];
 export const CATEGORY_LABEL: Record<FindingCategory, string> = {
-  cash_flow: "Cash flow", profitability: "Revenue and profit", expenses: "Expenses", books_quality: "Books quality",
+  cash_flow: "Cash flow", profitability: "Revenue and profit", expenses: "Expenses", receivables: "Receivables", payables: "Payables", books_quality: "Books quality",
 };
 export const AREA_LABEL: Record<AreaStatus, string> = {
   healthy: "Healthy", attention: "Needs attention", warning: "Warning", critical: "Critical", not_enough_data: "Not enough data",
@@ -77,6 +77,9 @@ export interface Overview {
   books_changed: boolean;
   window: { books_through: string | null; eval_month: string | null; first_month: string | null; months: number };
   cash_accounts: { account_id: string; name: string; balance: number }[];
+  /** Tracked invoices and bills; null = none entered. Missing before the database update that adds them. */
+  arap?: { invoice: { open: number; overdue: number } | null; bill: { open: number; overdue: number } | null };
+  /** Ledger balances. */
   receivable: number | null;
   payable: number | null;
   areas: { key: FindingCategory; status: AreaStatus; open: number }[];
