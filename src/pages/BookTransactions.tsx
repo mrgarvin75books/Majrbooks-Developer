@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  CheckCheck, Download, History, Loader2, MoreHorizontal, RotateCcw, Search, Sparkles, SplitSquareHorizontal, Upload, Wand2,
+  CheckCheck, Download, History, Landmark, Loader2, MoreHorizontal, RotateCcw, Search, Sparkles, SplitSquareHorizontal, Upload, Wand2,
 } from "lucide-react";
 import Layout from "@/components/Layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -29,7 +29,7 @@ import { AccountPicker, accountLabel, type PickerAccount } from "@/components/ba
 import {
   emptyRule, HistoryDialog, MatchDialog, ReasonDialog, RulesDialog, SplitDialog, type RuleDraft,
 } from "@/components/bank/BankLineDialogs";
-import { BulkApproveDialog } from "@/components/bank/BulkApproveDialog";
+import { BulkLinesDialog } from "@/components/bank/BulkLinesDialog";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
@@ -96,7 +96,8 @@ const BookTransactions = () => {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkAccount, setBulkAccount] = useState<string | null>(null);
   const [bulkBank, setBulkBank] = useState<string | null>(null);
-  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkMode, setBulkMode] = useState<"approve" | "bank" | null>(null);
+  const [bulkSelected, setBulkSelected] = useState<BulkLine[] | null>(null);
   const [confirmTransfer, setConfirmTransfer] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
@@ -330,7 +331,7 @@ const BookTransactions = () => {
                 {s!.for_review_without_bank_account} line{s!.for_review_without_bank_account === 1 ? " has" : "s have"} no bank account yet.
                 {bankAccounts.length === 0
                   ? <> Add the client's bank account on the <Link className="underline" to="/bank-accounts">Bank accounts</Link> page first.</>
-                  : <> Use Approve by category to choose one for many at once.</>}
+                  : <> Use “Set bank account” to choose one for many at once.</>}
               </AlertDescription></Alert>
             )}
 
@@ -357,7 +358,12 @@ const BookTransactions = () => {
             <div className="flex flex-wrap items-center gap-2">
               <Button onClick={() => setImportOpen(true)} disabled={!clientId}><Upload className="mr-2 h-4 w-4" /> Import statement</Button>
               {canKeepBooks && (
-                <Button onClick={() => setBulkOpen(true)} disabled={!s?.by_status?.for_review}><CheckCheck className="mr-2 h-4 w-4" /> Approve by category</Button>
+                <Button onClick={() => { setBulkSelected(null); setBulkMode("approve"); }} disabled={!s?.by_status?.for_review}><CheckCheck className="mr-2 h-4 w-4" /> Approve by category</Button>
+              )}
+              {bankAccounts.length > 0 && (
+                <Button variant="outline" onClick={() => { setBulkSelected(null); setBulkMode("bank"); }} disabled={!s?.by_status?.for_review}>
+                  <Landmark className="mr-2 h-4 w-4" /> Set bank account
+                </Button>
               )}
               <Button variant="outline" onClick={runSuggestions} disabled={busy === "suggest"}>
                 {busy === "suggest" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />} Refresh suggestions
@@ -408,6 +414,11 @@ const BookTransactions = () => {
                 {selected.size > 0 && (
                   <div className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/40 p-2 text-sm">
                     <span className="font-medium">{selected.size} selected</span>
+                    {selReview.length > 0 && bankAccounts.length > 0 && (
+                      <Button size="sm" variant="outline" onClick={() => { setBulkSelected(selReview); setBulkMode("bank"); }}>
+                        <Landmark className="mr-1 h-4 w-4" /> Set bank account…
+                      </Button>
+                    )}
                     {canKeepBooks && selReview.length > 0 && (
                       <>
                         {selNoBank > 0 && (
@@ -516,8 +527,8 @@ const BookTransactions = () => {
           throw new Error("not saved");
         }
       }} />
-      <BulkApproveDialog open={bulkOpen} onOpenChange={setBulkOpen} booksName={books?.name ?? ""} accounts={accounts} loadLines={loadForReview}
-        filtered={JSON.stringify(filters) !== JSON.stringify(noFilters)} onApproved={refresh} />
+      <BulkLinesDialog mode={bulkMode} onOpenChange={(o) => !o && setBulkMode(null)} booksName={books?.name ?? ""} accounts={accounts} loadLines={loadForReview} preselected={bulkSelected}
+        filtered={!bulkSelected && JSON.stringify(filters) !== JSON.stringify(noFilters)} onChanged={refresh} />
       <AlertDialog open={confirmTransfer} onOpenChange={setConfirmTransfer}>
         <AlertDialogContent>
           <AlertDialogHeader>
