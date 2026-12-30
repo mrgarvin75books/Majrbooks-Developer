@@ -686,6 +686,8 @@ const Layout = ({ children }: LayoutProps) => {
             { path: "/financial-intelligence/alerts", label: "Alerts" },
             { path: "/financial-intelligence/cash-flow", label: "Cash flow" },
             { path: "/financial-intelligence/expenses", label: "Expense analysis" },
+            { path: "/financial-intelligence/receivables", label: "Receivables" },
+            { path: "/financial-intelligence/payables", label: "Payables" },
             { path: "/financial-intelligence/health", label: "Financial health" },
           ],
         },

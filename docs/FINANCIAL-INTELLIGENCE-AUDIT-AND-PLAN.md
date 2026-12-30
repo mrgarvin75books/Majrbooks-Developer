@@ -231,7 +231,7 @@ Each phase ships separately with a migration, a pasteable installer, tests and t
 | **3. Risk monitoring** | Transaction checks, risk scores, Fraud & Risk page, firm rules | — |
 | **4. AI insights** | AI explanations, approval flow, AI Financial Insights page | AI provider decision |
 | **5. Reports and client view** | Monthly, quarterly and annual reports; Financing Readiness Report; document requests; approved insights in the portal | Disclaimer wording |
-| **6. Client receivables and payables** | Customers, invoices, vendors and bills in client books, first by import; full Receivables and Payables pages | Scope decision |
+| **6. Client receivables and payables** | Customers, invoices, vendors and bills in client books, first by import; full Receivables and Payables pages | **Built.** See FINANCIAL-INTELLIGENCE-PHASE-6-REPORT.md |
 
 The Financing Readiness Report will state that it is not a lender's decision or a guarantee of approval.
 

@@ -18,6 +18,8 @@ const GROUPS: { title: string; fields: [key: string, label: string][] }[] = [
   { title: "Revenue and expenses", fields: [
     ["revenue_drop_pct", "Revenue drop (%)"], ["expense_rise_pct", "Expense increase (%)"], ["margin_drop_points", "Profit margin drop (points)"],
     ["category_spike_ratio", "Expense category, times the usual"], ["payee_rise_pct", "Regular payment increase (%)"], ["min_amount", "Ignore differences under ($)"]] },
+  { title: "Receivables and payables", fields: [
+    ["late_payer_days", "Customer pays late, on average (days)"], ["customer_share_pct", "One customer owes at least (%)"], ["bills_ahead_days", "Compare cash with bills due in (days)"]] },
   { title: "Books quality", fields: [
     ["books_behind_days", "Books are behind after (days)"], ["review_days", "Bank lines unreviewed for (days)"],
     ["undeposited_days", "Undeposited funds older than (days)"], ["reconcile_days", "Not reconciled for (days)"]] },
@@ -79,7 +81,7 @@ export function SettingsDialog({ businessId }: { businessId: string }) {
             <fieldset key={g.title} className="space-y-3">
               <legend className="text-sm font-semibold">{g.title}</legend>
               <div className="grid gap-3 sm:grid-cols-2">
-                {g.fields.map(([k, label]) => (
+                {g.fields.filter(([k]) => k in s.defaults).map(([k, label]) => (
                   <div key={k} className="space-y-1">
                     <Label htmlFor={`fi-${k}`} className="text-xs">{label}</Label>
                     <Input id={`fi-${k}`} inputMode="decimal" value={form[k] ?? ""} placeholder={String(above(k) ?? "")}
