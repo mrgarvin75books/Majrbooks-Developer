@@ -13,6 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
+  Activity,
   LayoutDashboard,
   Receipt,
   FileText,
@@ -671,6 +672,26 @@ const Layout = ({ children }: LayoutProps) => {
       ],
     },
     {
+      id: "financial-intelligence-section",
+      title: "Financial Intelligence",
+      items: [
+        {
+          id: "financial-intelligence-nav",
+          path: "/financial-intelligence",
+          label: "Financial Intelligence",
+          icon: Activity,
+          module: "financial-intelligence",
+          subItems: [
+            { path: "/financial-intelligence", label: "Overview" },
+            { path: "/financial-intelligence/alerts", label: "Alerts" },
+            { path: "/financial-intelligence/cash-flow", label: "Cash flow" },
+            { path: "/financial-intelligence/expenses", label: "Expense analysis" },
+            { path: "/financial-intelligence/health", label: "Financial health" },
+          ],
+        },
+      ],
+    },
+    {
       id: "compliance-section",
       title: "Compliance",
       items: [
@@ -729,6 +750,7 @@ const Layout = ({ children }: LayoutProps) => {
     const base = path.split("?")[0];
     if (adminOnlyPaths.includes(base)) return isAdmin;
     if (ownerOnlyPaths.includes(base)) return isAdmin || isOwner;
+    if (base.startsWith("/financial-intelligence")) return !isStaff || hasModuleAccess("financial_intelligence");
     // Staff with view-only invoice access would land on a read-only editor.
     if (base === "/invoice/new") return !isStaff || hasModuleAccess("invoices", "edit");
     return true;
@@ -756,7 +778,7 @@ const Layout = ({ children }: LayoutProps) => {
   // Pages offered by search: every page this user can actually open.
   const searchSections = filterNav(
     [...businessNav, ...practiceNav],
-    { isAdmin, isOwner, isStaff, canKeepBooks },
+    { isAdmin, isOwner, isStaff, canKeepBooks, canViewInsights: !isStaff || hasModuleAccess("financial_intelligence") },
     (m) => isAdmin || isStaff || hasAccessToModule(subscriptionTier, m),
   );
 

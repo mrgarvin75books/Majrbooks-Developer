@@ -1,6 +1,6 @@
 # Financial Intelligence: audit, architecture and roadmap
 
-Branch: `claude/hopeful-gauss-9ux2t0` · 2026-12-30 · **Audit and plan only. No application code, schema or data has been changed.**
+Branch: `claude/hopeful-gauss-9ux2t0` · 2026-12-30 · **Phases 0 and 1 are built** ([report](FINANCIAL-INTELLIGENCE-PHASE-0-1-REPORT.md)). Sections 1 to 3 describe the platform before that work.
 
 ## 1. Summary
 
@@ -114,7 +114,7 @@ Thresholds are starting points for you to review.
 | Expenses | Rising costs | 3-month rise of 15% or more | ✅ |
 | Expenses | Unusual category | Well outside the category's normal range | ✅ |
 | Expenses | Recurring and vendor trends | Same payee, regular interval; price increases | ✅ From payees |
-| Profitability | Margin squeeze | Revenue within 5%, margin down 5 points or more | ✅ |
+| Profitability | Margin squeeze | Margin down 5 points or more while revenue changed less than the revenue-drop setting (15%) | ✅ |
 | Books quality | Inconsistencies | Uncategorized amounts, negative cash, old undeposited funds, out-of-balance report | ✅ |
 | Transactions | Possible duplicate | Same payee and amount within 3 days | ✅ |
 | Transactions | Unusual amount | Far above the payee's or category's history (at least 8 past items) | ✅ |
@@ -219,12 +219,14 @@ New US and Canada Plaid teams can get a free Trial with 10 production connection
 
 ## 7. Roadmap
 
+**Order (decided 2026-12-30): 0, 1, 6, 2, 3, 4, 5.** Client receivables and payables (6) come before bank connections (2), because they need nothing from outside, while phase 2 waits for a Plaid account, sandbox keys and a staging project.
+
 Each phase ships separately with a migration, a pasteable installer, tests and the report you asked for (files, database, APIs, security, tests, remaining work).
 
 | Phase | Delivers | Needs from you |
 |---|---|---|
-| **0. Clean up** | Remove the mock bank login and the simulated bank setting; link clients to portal users; make the database tests run from a fresh install | Approval |
-| **1. Core engine** | Checks for cash flow, expenses, profitability and books quality; findings with evidence; Overview, Cash Flow, Expense Analysis, Financial Health; alerts center with assign, notes and statuses; nightly run | Threshold review |
+| **0. Clean up** ✅ | Remove the mock bank login and the simulated bank setting; link clients to portal users; make the database tests run from a fresh install | Approval |
+| **1. Core engine** ✅ | Checks for cash flow, expenses, profitability and books quality; findings with evidence; Overview, Cash Flow, Expense Analysis, Financial Health; alerts center with assign, notes and statuses; nightly run | Threshold review |
 | **2. Bank connections** | Plaid Link, consent, sync, webhooks, reconnect, disconnect; Bank Connections and Payments & Verification pages (sandbox) | Plaid account and sandbox keys |
 | **3. Risk monitoring** | Transaction checks, risk scores, Fraud & Risk page, firm rules | — |
 | **4. AI insights** | AI explanations, approval flow, AI Financial Insights page | AI provider decision |
@@ -232,8 +234,6 @@ Each phase ships separately with a migration, a pasteable installer, tests and t
 | **6. Client receivables and payables** | Customers, invoices, vendors and bills in client books, first by import; full Receivables and Payables pages | Scope decision |
 
 The Financing Readiness Report will state that it is not a lender's decision or a guarantee of approval.
-
-Phase 6 can move ahead of phase 2 if receivables matter more to you than bank feeds. The two don't depend on each other.
 
 **Main risks**
 
@@ -248,12 +248,12 @@ Phase 6 can move ahead of phase 2 if receivables matter more to you than bank fe
 
 | # | Question | Recommendation |
 |---|---|---|
-| 1 | Remove the mock bank login now? | **Yes** |
+| 1 | Remove the mock bank login now? | **Decided: yes.** Removed in phase 0 |
 | 2 | Is there, or can there be, a separate staging Supabase project? | **Yes, before phase 2.** Plaid sandbox data must not go into production. Phases 0 and 1 can be tested in memory, as earlier work was |
-| 3 | Should accountants see all firm clients (today's rule) or only assigned ones, as your brief says? | **Keep today's rule** so this matches the rest of the app. Changing it would affect every bookkeeping screen |
+| 3 | Should accountants see all firm clients (today's rule) or only assigned ones, as your brief says? | **Decided: keep today's rule.** Accountants see all of the firm's clients, employees only assigned ones |
 | 4 | Which AI provider may receive client financial facts? | **Anthropic**, already in use here. Check its data terms first |
-| 5 | Which subscription plans include this? | **Professional and Enterprise**, plus the trial |
-| 6 | Does phase 6 come before or after bank connections? | **After**, following the order in your brief |
+| 5 | Which subscription plans include this? | Built as **Professional and Enterprise**, plus the trial. Not confirmed yet |
+| 6 | Does phase 6 come before or after bank connections? | **Decided: before.** See the order in §7 |
 
 For your attorney, before real accounts are connected: consent wording, data retention after a client disconnects, and safeguards that apply to tax and accounting firms holding client financial data.
 

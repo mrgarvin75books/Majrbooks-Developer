@@ -59,6 +59,11 @@ import SalesTaxSummary from "./pages/SalesTaxSummary";
 import InvoiceEditor from "./pages/InvoiceEditor";
 import RecurringInvoices from "./pages/RecurringInvoices";
 import ArAging from "./pages/ArAging";
+import FiOverview from "./pages/financial-intelligence/Overview";
+import FiAlerts from "./pages/financial-intelligence/Alerts";
+import FiCashFlow from "./pages/financial-intelligence/CashFlow";
+import FiExpenses from "./pages/financial-intelligence/Expenses";
+import FiHealth from "./pages/financial-intelligence/Health";
 import ClientStatements from "./pages/ClientStatements";
 import BillingArrangements from "./pages/BillingArrangements";
 import ChartOfAccounts from "./pages/ChartOfAccounts";
@@ -241,6 +246,11 @@ const App = () => (
               <Route path="/bank-accounts" element={<BankAccounts />} />
               <Route path="/books/transactions" element={<BookTransactions />} />
               <Route path="/books/reconcile" element={<Reconcile />} />
+              <Route path="/financial-intelligence" element={<FiOverview />} />
+              <Route path="/financial-intelligence/alerts" element={<FiAlerts />} />
+              <Route path="/financial-intelligence/cash-flow" element={<FiCashFlow />} />
+              <Route path="/financial-intelligence/expenses" element={<FiExpenses />} />
+              <Route path="/financial-intelligence/health" element={<FiHealth />} />
               <Route path="/financial-dashboard" element={<FinancialDashboard />} />
               <Route path="/tasks" element={<Tasks />} />
               <Route path="/resources" element={<Resources />} />
